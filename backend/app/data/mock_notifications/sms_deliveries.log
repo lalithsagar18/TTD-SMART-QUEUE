@@ -1,0 +1,17 @@
+[2026-08-07T07:22:44.845463] SMS to 9123456780: Your booking reference TTD-BK-P14DCR for 2028-12-25 has been created successfully. Status: PENDING.
+[2026-08-07T07:22:45.418980] SMS to 9123456780: Your digital token TTD-20260807-G164ES has been generated. Assigned to Queue A (Gate Gate 1). Estimated waiting time: 1.9 mins. Reporting time: 07:24.
+[2026-08-07T07:23:09.641357] SMS to 9123456780: Your booking reference TTD-BK-CASIIO for 2028-12-25 has been created successfully. Status: PENDING.
+[2026-08-07T07:23:10.233222] SMS to 9123456780: Your digital token TTD-20260807-XAORC2 has been generated. Assigned to Queue A (Gate Gate 1). Estimated waiting time: 1.9 mins. Reporting time: 07:25.
+[2026-08-07T07:23:10.817707] SMS to 9123456780: Welcome to Tirumala! Your token TTD-20260807-XAORC2 has been verified at gate Gate 1. You have entered the queue compartment.
+[2026-08-07T07:55:54.483344] SMS to 9966259115: Your booking reference TTD-BK-MU8PS6 for 2026-08-08 has been created successfully. Status: PENDING.
+[2026-08-07T08:02:27.814155] SMS to 9966259115: Your booking reference TTD-BK-DFVCHQ for 2026-08-07 has been created successfully. Status: PENDING.
+[2026-08-07T08:05:10.060460] SMS to 9966259115: Your booking reference TTD-BK-FZUJ64 for 2026-08-07 has been created successfully. Status: PENDING.
+[2026-08-07T15:13:34.864954] SMS to 9966259115: Your booking reference TTD-BK-EQA0V7 for 2026-08-07 has been created successfully. Status: PENDING.
+[2026-08-07T15:15:34.262035] SMS to 9966259115: Your booking reference TTD-BK-KV1VSK for 2026-08-07 has been created successfully. Status: PENDING.
+[2026-08-07T15:22:18.470579] SMS to 9000000001: Your booking reference TTD-BK-NBDYVY for 2026-08-10 has been created successfully. Status: PENDING.
+[2026-08-07T15:27:08.945517] SMS to 9966259115: Your booking reference TTD-BK-HG9HHZ for 2026-08-07 has been created successfully. Status: PENDING.
+[2026-08-07T15:27:19.730984] SMS to 9966259115: Your digital token TTD-20260807-P7YJBD has been generated. Assigned to Queue A (Gate Gate 1). Estimated waiting time: 0.0 mins. Reporting time: 15:27.
+[2026-08-07T15:34:29.718517] SMS to 9000000001: Your digital token TTD-20260807-INRE2F has been generated. Assigned to Queue B (Gate Gate 2). Estimated waiting time: 0.0 mins. Reporting time: 15:34.
+[2026-08-07T17:22:22.295353] SMS to 9966259115: Your booking reference TTD-BK-XSEQ9A for 2026-08-08 has been created successfully. Status: PENDING.
+[2026-08-07T17:22:24.882479] SMS to 9966259115: Your digital token TTD-20260807-GRWIBZ has been generated. Assigned to Queue C (Gate Gate 3). Estimated waiting time: 0.0 mins. Reporting time: 17:22.
+[2026-08-07T17:23:16.771856] SMS to 9966259115: Your digital token TTD-20260807-CJNAVU has been generated. Assigned to Queue C (Gate Gate 3). Estimated waiting time: 0.2 mins. Reporting time: 17:23.

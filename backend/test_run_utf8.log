@@ -1,0 +1,132 @@
+﻿============================= test session starts =============================
+platform win32 -- Python 3.13.7, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend
+plugins: anyio-4.14.1
+collected 1 item
+
+app\tests\test_backend.py .                                              [100%]
+
+============================== warnings summary ===============================
+..\..\..\..\..\AppData\Local\Programs\Python\Python313\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\Lalith Sagar\AppData\Local\Programs\Python\Python313\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+app\config.py:7
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\config.py:7: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class Settings(BaseSettings):
+
+app\database.py:19
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\database.py:19: MovedIn20Warning: The ``declarative_base()`` function is now available as sqlalchemy.orm.declarative_base(). (deprecated since: 2.0) (Background on SQLAlchemy 2.0 at: https://sqlalche.me/e/b8d9)
+    Base = declarative_base()
+
+app\schemas\schemas.py:17
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:17: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    @validator('confirm_password')
+
+app\schemas\schemas.py:40
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:40: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class UserResponse(UserBase):
+
+app\schemas\schemas.py:68
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:68: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    @validator('darshan_date')
+
+app\schemas\schemas.py:74
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:74: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    @validator('assistance_details')
+
+app\schemas\schemas.py:86
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:86: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class BookingResponse(BookingBase):
+
+app\schemas\schemas.py:105
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:105: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class QueueResponse(QueueBase):
+
+app\schemas\schemas.py:124
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:124: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class QueueTokenResponse(BaseModel):
+
+app\schemas\schemas.py:163
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:163: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class AnnouncementResponse(AnnouncementBase):
+
+app\schemas\schemas.py:174
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:174: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class NotificationResponse(BaseModel):
+
+app\schemas\schemas.py:202
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:202: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class FeedbackResponse(FeedbackBase):
+
+app\schemas\schemas.py:212
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:212: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class AuditLogResponse(BaseModel):
+
+app\schemas\schemas.py:227
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\schemas\schemas.py:227: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/
+    class TokenScanLogResponse(BaseModel):
+
+app\main.py:39
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\main.py:39: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    @app.on_event("startup")
+
+..\..\..\..\..\AppData\Local\Programs\Python\Python313\Lib\site-packages\fastapi\applications.py:4681
+  C:\Users\Lalith Sagar\AppData\Local\Programs\Python\Python313\Lib\site-packages\fastapi\applications.py:4681: DeprecationWarning: 
+          on_event is deprecated, use lifespan event handlers instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+          
+    return self.router.on_event(event_type)  # ty: ignore[deprecated]
+
+app/tests/test_backend.py: 17 warnings
+  C:\Users\Lalith Sagar\AppData\Local\Programs\Python\Python313\Lib\site-packages\sqlalchemy\sql\schema.py:3623: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    return util.wrap_callable(lambda ctx: fn(), fn)  # type: ignore
+
+app/tests/test_backend.py::test_devotee_workflow_and_api
+app/tests/test_backend.py::test_devotee_workflow_and_api
+app/tests/test_backend.py::test_devotee_workflow_and_api
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\routes\auth.py:25: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.utcnow()
+
+app/tests/test_backend.py: 12 warnings
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\services\notifier.py:70: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    three_minutes_ago = datetime.datetime.utcnow() - datetime.timedelta(minutes=3)
+
+app/tests/test_backend.py: 12 warnings
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\services\notifier.py:91: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    sent_at=datetime.datetime.utcnow()
+
+app/tests/test_backend.py::test_devotee_workflow_and_api
+app/tests/test_backend.py::test_devotee_workflow_and_api
+app/tests/test_backend.py::test_devotee_workflow_and_api
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\services\notifier.py:21: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    log_content = f"[{datetime.datetime.utcnow().isoformat()}] SMS to {mobile_number}: {message}\n"
+
+app/tests/test_backend.py::test_devotee_workflow_and_api
+app/tests/test_backend.py::test_devotee_workflow_and_api
+app/tests/test_backend.py::test_devotee_workflow_and_api
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\services\notifier.py:31: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    log_content = f"[{datetime.datetime.utcnow().isoformat()}] EMAIL to {email_address} | Subject: {subject} | Body: {message}\n"
+
+app/tests/test_backend.py::test_devotee_workflow_and_api
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\routes\tokens.py:71: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.datetime.utcnow()
+
+app/tests/test_backend.py::test_devotee_workflow_and_api
+app/tests/test_backend.py::test_devotee_workflow_and_api
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\services\queue_allocator.py:108: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.datetime.utcnow()
+
+app/tests/test_backend.py::test_devotee_workflow_and_api
+  C:\Users\Lalith Sagar\OneDrive\Desktop\LALITH\ttd-smart-queue\backend\app\routes\tokens.py:215: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    now = datetime.datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 71 warnings in 4.72s ========================

@@ -1,0 +1,70 @@
+{
+  "app_title": "TTD Live Smart Queue",
+  "navigation": {
+    "dashboard": "Dashboard",
+    "bookings": "My Bookings",
+    "create_booking": "Create Booking",
+    "queue_token": "Digital Token",
+    "profile": "Profile",
+    "feedback": "Feedback",
+    "scanner": "QR Scanner",
+    "simulator": "Demo Simulator",
+    "announcements": "Announcements",
+    "reports": "Reports & Logs",
+    "login": "Log In",
+    "register": "Register",
+    "logout": "Log Out"
+  },
+  "dashboard": {
+    "welcome": "Welcome, Devotee",
+    "active_token": "Your Active Queue Token",
+    "reporting_countdown": "Reporting Countdown",
+    "wait_time": "Estimated Waiting Time",
+    "darshan_time": "Estimated Darshan Time",
+    "people_ahead": "Devotees Ahead",
+    "queue_status": "Queue Status",
+    "no_active_token": "You do not have an active queue token. Book your darshan to join the virtual queue.",
+    "instructions": "Reporting Instructions",
+    "doc_required": "Please carry matching ID proof submitted during booking.",
+    "emergency_info": "In case of emergency, contact the nearest TTD volunteer at the gate."
+  },
+  "buttons": {
+    "submit": "Submit",
+    "cancel": "Cancel",
+    "login": "Sign In",
+    "register": "Register",
+    "save": "Save Changes",
+    "back": "Back",
+    "generate_token": "Generate Digital Token",
+    "print": "Print Token",
+    "download": "Download Token",
+    "emergency": "Trigger Emergency hold",
+    "reset": "Reset Simulation"
+  },
+  "token_status": {
+    "GENERATED": "Token Generated",
+    "WAITING": "Waiting in Queue",
+    "CALLED": "Called to Gate",
+    "ENTERED": "Entered Compartment",
+    "COMPLETED": "Darshan Completed",
+    "CANCELLED": "Cancelled",
+    "EXPIRED": "Expired",
+    "MISSED": "Missed"
+  },
+  "queue_status_lbl": {
+    "OPEN": "Open",
+    "BUSY": "Busy",
+    "PAUSED": "Paused",
+    "CLOSED": "Closed",
+    "EMERGENCY": "Emergency Hold"
+  },
+  "profile": {
+    "title": "Devotee Profile",
+    "full_name": "Full Name",
+    "mobile": "Mobile Number",
+    "email": "Email Address",
+    "language": "Preferred Language",
+    "status": "Account Status",
+    "created_at": "Account Created"
+  }
+}
