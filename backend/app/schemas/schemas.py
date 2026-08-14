@@ -5,8 +5,8 @@ import datetime
 # --- USER SCHEMAS ---
 class UserBase(BaseModel):
     full_name: str
-    email: str
-    role: str # ADMIN, STAFF, PILGRIM
+    email: Optional[str] = None
+    role: Optional[str] = 'PILGRIM' # ADMIN, STAFF, PILGRIM
     mobile_number: Optional[str] = None
     preferred_language: Optional[str] = 'en'
 
