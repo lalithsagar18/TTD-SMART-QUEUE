@@ -1,0 +1,18 @@
+{
+  "model_name": "HistGradientBoostingRegressor",
+  "trained_date": "2026-08-20T05:30:07.417889Z",
+  "features": [
+    "hour",
+    "day_of_week",
+    "is_weekend",
+    "is_holiday",
+    "previous_crowd",
+    "queue_capacity"
+  ],
+  "metrics": {
+    "mae": 124.58572784660021,
+    "rmse": 176.1745004763802,
+    "r2_score": 0.9983971148774964
+  },
+  "target": "current_crowd"
+}

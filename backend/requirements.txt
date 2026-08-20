@@ -1,0 +1,17 @@
+fastapi
+uvicorn
+pydantic
+pydantic-settings
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt==4.0.1
+websockets
+pandas
+numpy
+scikit-learn
+python-dotenv
+python-multipart
+pytest
+httpx
+supabase
+joblib
