@@ -73,7 +73,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       wsRef.current.close();
     }
 
-    const wsUrl = `ws://localhost:8000/ws/${user.id}/${user.role}`;
+    const apiBaseUrl = (import.meta as any).env.VITE_API_URL || 'http://localhost:8000';
+    const wsBaseUrl = apiBaseUrl.replace(/^http/, 'ws');
+    const wsUrl = `${wsBaseUrl}/ws/${user.id}/${user.role}`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 

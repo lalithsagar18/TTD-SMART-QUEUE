@@ -66,7 +66,8 @@ export const Reports: React.FC = () => {
 
   const handleExport = (endpoint: string) => {
     // Direct link to download API
-    window.open(`http://localhost:8000/reports/export/${endpoint}`, '_blank');
+    const apiBaseUrl = (import.meta as any).env.VITE_API_URL || 'http://localhost:8000';
+    window.open(`${apiBaseUrl}/reports/export/${endpoint}`, '_blank');
   };
 
   return (
