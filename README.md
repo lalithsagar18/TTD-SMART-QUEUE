@@ -47,6 +47,19 @@ With `DEMO_MODE=true` (as in `.env.example`) the sign-in page has a button for e
 
 The queue figures include a made-up crowd in demo mode. The control room can switch it off under Settings.
 
+## Put it online (Vercel)
+
+`vercel.json` builds the website and the server as two parts of one Vercel project (Vercel Services).
+
+1. At vercel.com choose New Project and import this repository. Leave the root directory as the repository root.
+2. Add the environment variable `DEMO_MODE` with the value `true`, then deploy. The pages load, but sign-in does not work yet.
+3. In the project, open Storage, create a Postgres database (Neon has a free plan) and connect it. This sets `DATABASE_URL`.
+4. Deploy again. `/api/health` on your address should answer `{"status":"ok","demo":true}`.
+
+It starts in **demo mode**: anyone with the link can sign in as the control room, so enter only made-up data.
+
+Vercel keeps no disk, so the database is required. It may also run several copies of the server: a screen can then take up to 10 seconds to show someone else's change, and the limits on repeated sign-in attempts are counted per copy. Pick a function region near the database.
+
 ## Put it online (Render)
 
 The repository has a `Dockerfile` and a `render.yaml`.
@@ -58,8 +71,6 @@ The repository has a `Dockerfile` and a `render.yaml`.
 It starts in **demo mode**: anyone with the link can sign in as the control room, so enter only made-up data.
 
 On Render's free plan the service sleeps after 15 minutes without visitors and takes about a minute to wake. Its disk is also wiped on every sleep, restart and new deploy, so bookings and sign-ins go back to the starting demo data. To keep data, set `DATABASE_URL` to a Postgres database.
-
-The app needs one always-running server, so it is not set up for serverless hosts.
 
 ## Turning demo mode off
 
@@ -86,7 +97,7 @@ python -m pytest
 
 - The demo crowd, forecast and digital twin are simple rules, not TTD data or a trained model.
 - No payments are taken and no SMS is sent.
-- Run a single server process: live updates and sign-in limits are kept in memory.
+- Live updates and sign-in limits are kept in memory, so both work best with a single server process.
 - Camera scanning needs a browser that can read QR codes, such as Chrome on Android. Otherwise type the pass code.
 - Voice input needs a browser with speech recognition, such as Chrome or Edge.
 - The Docker image and the Postgres option have not been tested yet.

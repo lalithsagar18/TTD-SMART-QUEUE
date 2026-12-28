@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .api import admin, auth, pilgrim, staff
 from .config import BACKEND_DIR, Config
-from .db import make_engine
+from .db import make_engine, setup_lock
 from .deps import get_config, get_db, optional_account
 from .errors import ApiError
 from .limits import BodyLimit, RateLimiter
@@ -49,9 +49,10 @@ def create_app(config: Config) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        migrate(config.database_url)
-        with sessions() as db:
-            ensure_base(db, config)
+        with setup_lock(engine):
+            migrate(config.database_url)
+            with sessions() as db:
+                ensure_base(db, config)
         if config.demo_mode:
             log.warning("DEMO MODE: anyone with the link can sign in as any role. Use made-up data only.")
         yield

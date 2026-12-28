@@ -83,8 +83,9 @@ export function startSync() {
     token = session.get()?.token;
     connect(); // the socket belongs to whoever is signed in
   });
-  // if the socket cannot get through, the screens still catch up
+  // the socket cannot always tell us: it may be blocked, or the change may have been made on another
+  // copy of the server. The screens still catch up.
   const look = () => document.visibilityState === 'visible' && void refresh();
-  window.setInterval(look, 30_000);
+  window.setInterval(look, 10_000);
   document.addEventListener('visibilitychange', look);
 }

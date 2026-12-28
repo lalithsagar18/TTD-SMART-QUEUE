@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 import secrets
 from dataclasses import dataclass
@@ -36,6 +38,8 @@ def database_url_from_env() -> str:
     load_dotenv(BACKEND_DIR / ".env")
     raw = os.getenv("DATABASE_URL", "").strip()
     if not raw:
+        if os.getenv("VERCEL"):  # no disk that lasts there, so SQLite cannot work
+            raise RuntimeError("Connect a Postgres database: DATABASE_URL is not set.")
         DATA_DIR.mkdir(exist_ok=True)
         return f"sqlite:///{(DATA_DIR / 'ttd.db').as_posix()}"
     # many hosts hand out "postgres://", which SQLAlchemy does not accept
@@ -44,7 +48,7 @@ def database_url_from_env() -> str:
     return raw
 
 
-def _secret_key(demo_mode: bool) -> str:
+def _secret_key(demo_mode: bool, database_url: str) -> str:
     key = os.getenv("SECRET_KEY", "").strip()
     if key:
         if len(key) < 32:
@@ -52,7 +56,11 @@ def _secret_key(demo_mode: bool) -> str:
         return key
     if not demo_mode:
         raise RuntimeError("Set SECRET_KEY (32 or more characters). Only demo mode makes one up by itself.")
-    # demo mode: keep one on disk so passes stay valid after a restart
+    if not database_url.startswith("sqlite"):
+        # a hosted demo may have no disk to keep a key on. Make one from the database address, which
+        # holds a secret password and is the same every time the server starts
+        return hmac.new(database_url.encode(), b"ttd-smart-queue signing key", hashlib.sha256).hexdigest()
+    # demo mode on one machine: keep one on disk so passes stay valid after a restart
     DATA_DIR.mkdir(exist_ok=True)
     path = DATA_DIR / "secret.key"
     if not path.exists():
@@ -64,12 +72,14 @@ def load_config() -> Config:
     load_dotenv(BACKEND_DIR / ".env")
     demo_mode = _flag("DEMO_MODE")
     dist = os.getenv("FRONTEND_DIST", "").strip()
+    database_url = database_url_from_env()
+    hops = os.getenv("TRUSTED_PROXY_HOPS", "").strip() or ("1" if os.getenv("VERCEL") else "0")
     return Config(
-        database_url=database_url_from_env(),
-        secret_key=_secret_key(demo_mode),
+        database_url=database_url,
+        secret_key=_secret_key(demo_mode, database_url),
         demo_mode=demo_mode,
         initial_admin_password=os.getenv("INITIAL_ADMIN_PASSWORD", ""),
         initial_staff_password=os.getenv("INITIAL_STAFF_PASSWORD", ""),
         frontend_dist=Path(dist) if dist else DEFAULT_DIST,
-        proxy_hops=int(os.getenv("TRUSTED_PROXY_HOPS", "").strip() or 0),
+        proxy_hops=int(hops),
     )
