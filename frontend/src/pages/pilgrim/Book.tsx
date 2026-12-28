@@ -9,7 +9,7 @@ import { PageHead } from '../../components/ui';
 import { createBooking } from '../../lib/actions';
 import { calmestHour } from '../../lib/assistant';
 import { chime, ringBell } from '../../lib/audio';
-import { useT, type Key } from '../../lib/i18n';
+import { errorText, useT, type Key } from '../../lib/i18n';
 import { DARSHAN, SLOT_HOURS, TYPES, addDays, dateKey, parseKey, waitNow } from '../../lib/sim';
 import { useDB, useSession } from '../../lib/store';
 import type { Booking, DarshanType, Person } from '../../lib/types';
@@ -19,7 +19,7 @@ const blank = (): Person => ({ name: '', age: 0, gender: 'F' });
 
 export function Book() {
   const me = useSession()!;
-  const { t, duration, day, hour } = useT();
+  const { t, lang, duration, day, hour } = useT();
   const settings = useDB((d) => d.settings);
   const [params] = useSearchParams();
 
@@ -30,6 +30,7 @@ export function Book() {
   const [people, setPeople] = useState<Person[]>([{ name: me.name, age: 0, gender: 'F' }]);
   const [error, setError] = useState('');
   const [done, setDone] = useState<Booking | null>(null);
+  const [busy, setBusy] = useState(false);
 
   // arriving from chat or voice with a choice already made
   useEffect(() => {
@@ -51,17 +52,28 @@ export function Book() {
   const price = DARSHAN[type].price * people.length;
   const best = calmestHour(date);
 
-  const goNext = () => {
+  const go = (to: number) => {
     setError('');
-    if (step === 3 && people.some((p) => !p.name.trim() || p.age < 1 || p.age > 120)) return setError(t('needNames'));
-    setStep(step + 1);
+    setStep(to);
   };
-  const confirm = () => {
-    const booking = createBooking({ owner: me.id, type, date, hour: slot!, people: people.map((p) => ({ ...p, name: p.name.trim() })) });
-    ringBell();
-    window.setTimeout(() => chime(true), 500);
-    setDone(booking);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const goNext = () => {
+    if (step === 3 && people.some((p) => !p.name.trim() || p.age < 1 || p.age > 120)) return setError(t('needNames'));
+    go(step + 1);
+  };
+  const confirm = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const booking = await createBooking({ type, date, hour: slot!, people: people.map((p) => ({ ...p, name: p.name.trim() })) });
+      ringBell();
+      window.setTimeout(() => chime(true), 500);
+      setDone(booking);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) {
+      setError(errorText(lang, e));
+    } finally {
+      setBusy(false);
+    }
   };
   const patch = (i: number, change: Partial<Person>) => setPeople(people.map((p, k) => (k === i ? { ...p, ...change } : p)));
 
@@ -94,7 +106,7 @@ export function Book() {
             <button
               type="button"
               disabled={i > step}
-              onClick={() => setStep(i)}
+              onClick={() => go(i)}
               aria-current={i === step ? 'step' : undefined}
               aria-label={t(key)}
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold ${
@@ -172,7 +184,7 @@ export function Book() {
               </legend>
               <label>
                 <span className="label">{t('name')}</span>
-                <input className="field" value={p.name} onChange={(e) => patch(i, { name: e.target.value })} />
+                <input className="field" maxLength={60} value={p.name} onChange={(e) => patch(i, { name: e.target.value })} />
               </label>
               <label>
                 <span className="label">{t('age')}</span>
@@ -220,7 +232,7 @@ export function Book() {
             <span>{t('total')}</span>
             <strong className="font-display text-2xl">{price ? `₹${price}` : t('free')}</strong>
           </p>
-          <button type="button" className="btn-gold mt-4 w-full text-base" onClick={confirm}>
+          <button type="button" className="btn-gold mt-4 w-full text-base" onClick={confirm} disabled={busy}>
             {t('confirm')}
           </button>
           <p className="mt-3 text-sm text-muted">{t('noMoney')}</p>
@@ -234,7 +246,7 @@ export function Book() {
       )}
 
       <div className="mt-6 flex justify-between gap-3">
-        <button type="button" className="btn-quiet" disabled={step === 0} onClick={() => setStep(step - 1)}>
+        <button type="button" className="btn-quiet" disabled={step === 0} onClick={() => go(step - 1)}>
           <ArrowLeft className="h-4 w-4" />
           {t('back')}
         </button>

@@ -2,17 +2,18 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { Bell, Gopuram, Hills, Namam } from '../components/Art';
 import { LangSelect, Segmented, ThemeButton } from '../components/ui';
-import { DEMO_ADMIN, DEMO_OTP, DEMO_STAFF, findUser, signInDemo, signInPilgrim } from '../lib/actions';
+import { demoSignIn, prepare, requestOtp, staffSignIn, verifyOtp, type Auth } from '../lib/actions';
 import { chime, ringBell } from '../lib/audio';
-import { useT } from '../lib/i18n';
+import { errorText, useT } from '../lib/i18n';
 import { waitNow } from '../lib/sim';
-import { useDB, useNow, useSession } from '../lib/store';
+import { useDB, useMeta, useNow, useSession } from '../lib/store';
 import type { Role } from '../lib/types';
 
 const HOME: Record<Role, string> = { pilgrim: '/pilgrim', staff: '/staff', admin: '/admin' };
 
 export function Login() {
-  const { t, duration } = useT();
+  const { t, lang, duration } = useT();
+  const { demoMode, demoStaff, demoAdmin } = useMeta();
   const navigate = useNavigate();
   const session = useSession();
   const settings = useDB((d) => d.settings);
@@ -20,41 +21,75 @@ export function Login() {
 
   const [role, setRole] = useState<Role>('pilgrim');
   const [mobile, setMobile] = useState('');
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<{ demoCode?: string } | null>(null);
   const [otp, setOtp] = useState('');
   const [name, setName] = useState('');
+  const [needsName, setNeedsName] = useState(false);
+  const [loginId, setLoginId] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
 
   if (session && !opening) return <Navigate to={HOME[session.role]} replace />;
-  const isNew = sent && !findUser(mobile);
+  const waiting = busy || opening;
+  const who = role === 'staff' ? demoStaff : demoAdmin;
 
   /** Ring, open the doors, then step through. */
-  const enter = (to: Role, signIn: () => void) => {
+  const enter = async (auth: Auth) => {
+    const stepIn = await prepare(auth);
     setOpening(true);
     ringBell();
     window.setTimeout(() => chime(true), 600);
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.setTimeout(
       () => {
-        signIn();
-        navigate(HOME[to], { replace: true });
+        stepIn();
+        navigate(HOME[auth.user.role], { replace: true });
       },
       calm ? 200 : 2100,
     );
   };
 
+  /** One request at a time, with its refusal shown under the form. */
+  const run = async (job: () => Promise<unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      await job();
+    } catch (e) {
+      setError(errorText(lang, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (waiting) return;
     setError('');
-    if (!sent) {
-      if (!/^\d{10}$/.test(mobile)) return setError(t('badMobile'));
-      setSent(true);
-      return;
-    }
-    if (otp !== DEMO_OTP) return setError(t('wrongOtp'));
-    enter('pilgrim', () => signInPilgrim(mobile, name));
+    if (!/^\d{10}$/.test(mobile)) return setError(t('badMobile'));
+    if (!sent) return void run(async () => setSent(await requestOtp(mobile)));
+    if (!/^\d{6}$/.test(otp)) return setError(t('wrongOtp'));
+    if (needsName && !name.trim()) return setError(t('needName'));
+    void run(async () => {
+      const reply = await verifyOtp(mobile, otp, name.trim());
+      if ('needsName' in reply) setNeedsName(true);
+      else await enter(reply);
+    });
   };
+
+  const signInWithPassword = (e: FormEvent) => {
+    e.preventDefault();
+    if (waiting || !loginId.trim() || !password) return;
+    void run(async () => enter(await staffSignIn(loginId.trim(), password)));
+  };
+
+  const problem = error && (
+    <p role="alert" className="text-sm font-semibold text-kumkum">
+      {error}
+    </p>
+  );
 
   return (
     <main className="relative min-h-screen overflow-hidden">
@@ -88,6 +123,7 @@ export function Login() {
               onChange={(r) => {
                 setRole(r);
                 setError('');
+                setPassword('');
               }}
               options={[
                 { value: 'pilgrim', label: t('pilgrim') },
@@ -114,7 +150,8 @@ export function Login() {
                       value={mobile}
                       onChange={(e) => {
                         setMobile(e.target.value.replace(/\D/g, ''));
-                        setSent(false);
+                        setSent(null);
+                        setNeedsName(false);
                         setOtp('');
                         setError('');
                       }}
@@ -124,7 +161,7 @@ export function Login() {
 
                 {sent && (
                   <div className="rise space-y-4">
-                    <p className="rounded-xl border border-dashed border-gold/70 px-3 py-2 text-sm text-gold">{t('demoOtp', { otp: DEMO_OTP })}</p>
+                    {sent.demoCode && <p className="rounded-xl border border-dashed border-gold/70 px-3 py-2 text-sm text-gold">{t('demoOtp', { otp: sent.demoCode })}</p>}
                     <div>
                       <label htmlFor="otp" className="label">
                         {t('enterOtp')}
@@ -143,45 +180,59 @@ export function Login() {
                         autoFocus
                       />
                     </div>
-                    {isNew && (
+                    {needsName && (
                       <div>
                         <label htmlFor="name" className="label">
                           {t('yourName')}
                         </label>
-                        <input id="name" className="field" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+                        <input id="name" className="field" autoComplete="name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
                       </div>
                     )}
                   </div>
                 )}
 
-                {error && (
-                  <p role="alert" className="text-sm font-semibold text-kumkum">
-                    {error}
-                  </p>
-                )}
-                <button type="submit" className="btn-gold w-full text-base" disabled={opening}>
+                {problem}
+                <button type="submit" className="btn-gold w-full text-base" disabled={waiting}>
                   {sent ? t('openDoors') : t('sendOtp')}
                 </button>
-                <button type="button" className="btn-line w-full" disabled={opening} onClick={() => enter('pilgrim', () => signInDemo('pilgrim'))}>
-                  {t('tryDemo')}
-                </button>
+                {demoMode && (
+                  <button type="button" className="btn-line w-full" disabled={waiting} onClick={() => run(async () => enter(await demoSignIn('pilgrim')))}>
+                    {t('tryDemo')}
+                  </button>
+                )}
               </form>
-            ) : (
+            ) : demoMode ? (
               <div className="mt-5 space-y-4">
                 <dl className="rounded-xl border border-line px-4 py-3 text-sm">
                   <div className="flex justify-between gap-3 py-1">
                     <dt className="text-muted">{t('staffId')}</dt>
-                    <dd className="font-bold tracking-wide">{(role === 'staff' ? DEMO_STAFF : DEMO_ADMIN).id}</dd>
+                    <dd className="font-bold tracking-wide">{who?.id}</dd>
                   </div>
                   <div className="flex justify-between gap-3 py-1">
                     <dt className="text-muted">{t('name')}</dt>
-                    <dd className="font-semibold">{(role === 'staff' ? DEMO_STAFF : DEMO_ADMIN).name}</dd>
+                    <dd className="font-semibold">{who?.name}</dd>
                   </div>
                 </dl>
-                <button type="button" className="btn-gold w-full text-base" disabled={opening} onClick={() => enter(role, () => signInDemo(role))}>
+                {problem}
+                <button type="button" className="btn-gold w-full text-base" disabled={waiting} onClick={() => run(async () => enter(await demoSignIn(role)))}>
                   {t('useDemoStaff')}
                 </button>
               </div>
+            ) : (
+              <form onSubmit={signInWithPassword} className="mt-5 space-y-4">
+                <label className="block">
+                  <span className="label">{t('staffId')}</span>
+                  <input className="field uppercase" autoComplete="username" maxLength={32} value={loginId} onChange={(e) => setLoginId(e.target.value)} />
+                </label>
+                <label className="block">
+                  <span className="label">{t('password')}</span>
+                  <input type="password" className="field" autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
+                </label>
+                {problem}
+                <button type="submit" className="btn-gold w-full text-base" disabled={waiting || !loginId.trim() || !password}>
+                  {t('signIn')}
+                </button>
+              </form>
             )}
           </section>
         </div>

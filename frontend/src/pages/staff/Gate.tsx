@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Camera, CameraOff, CheckCircle2, XCircle } from 'lucide-react';
+import { reportEn } from '../../components/ui';
 import { verifyPass } from '../../lib/actions';
 import { chime } from '../../lib/audio';
 import { dateKey } from '../../lib/sim';
-import { useDB } from '../../lib/store';
+import { useDB, useMeta } from '../../lib/store';
 
-type Result = ReturnType<typeof verifyPass>;
+type Result = Awaited<ReturnType<typeof verifyPass>>;
 interface Detector {
   detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
 }
 
 export function Gate() {
   const bookings = useDB((d) => d.bookings);
+  const { demoMode } = useMeta();
   const scans = useDB((d) => d.scans);
   const [code, setCode] = useState('');
   const [gate, setGate] = useState('Gate 1');
@@ -20,11 +22,15 @@ export function Gate() {
   const video = useRef<HTMLVideoElement>(null);
   const stopCamera = useRef<() => void>(() => {});
 
-  const check = (raw: string) => {
-    const r = verifyPass(raw, gate);
-    setResult(r);
-    chime(r.ok);
-    setCode('');
+  const check = async (raw: string) => {
+    try {
+      const r = await verifyPass(raw.trim(), gate);
+      setResult(r);
+      chime(r.ok);
+      setCode('');
+    } catch (e) {
+      reportEn(e);
+    }
   };
   const checkRef = useRef(check);
   checkRef.current = check;
@@ -51,7 +57,7 @@ export function Gate() {
         const value = found[0]?.rawValue;
         if (value && value !== last) {
           last = value;
-          checkRef.current(value.split('|')[1] ?? value);
+          checkRef.current(value); // the server checks the signature in the whole QR value
         }
       }, 400);
       stopCamera.current = () => {
@@ -123,9 +129,13 @@ export function Gate() {
           )}
         </div>
 
-        <p className="text-sm text-muted">{admitted} admitted on this device's records.</p>
+        {scans.length > 0 && (
+          <p className="text-sm text-muted">
+            {admitted} of the last {scans.length} checks were admitted.
+          </p>
+        )}
 
-        {waiting.length > 0 && (
+        {demoMode && waiting.length > 0 && (
           <div className="panel p-4">
             <h2 className="mb-2 font-semibold">Passes due today (demo shortcut)</h2>
             <ul className="space-y-2">

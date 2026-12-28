@@ -1,0 +1,18 @@
+# Render: New > Blueprint, then pick this repository.
+services:
+  - type: web
+    name: ttd-smart-queue
+    runtime: docker
+    plan: free
+    region: singapore # nearest to India; cannot be changed after the service is created
+    healthCheckPath: /api/health
+    envVars:
+      # demo mode: anyone with the link can sign in as any role
+      - key: DEMO_MODE
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: PORT
+        value: "10000"

@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+# never copy local settings, keys or databases into an image
+**/.env
+**/.env.*
+**/*.db
+backend/data

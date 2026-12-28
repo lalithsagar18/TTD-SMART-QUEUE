@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Diya } from '../../components/Art';
-import { Dialog, PageHead, toast } from '../../components/ui';
+import { Dialog, PageHead, reportEn, toast } from '../../components/ui';
 import { cancelBooking } from '../../lib/actions';
 import { formatDay, formatHour, formatNumber, translate } from '../../lib/i18n';
-import { SLOT_HOURS, TYPES, addDays, dateKey, parseKey } from '../../lib/sim';
-import { useDB } from '../../lib/store';
+import { addDays, dateKey, parseKey } from '../../lib/sim';
+import { useDB, useMeta } from '../../lib/store';
 import type { Booking, BookingStatus } from '../../lib/types';
 import { axis, tooltip } from './Forecast';
 
@@ -16,30 +16,8 @@ const STATUS: Record<BookingStatus, { label: string; style: string }> = {
   checkedIn: { label: 'In the queue', style: 'border-peacock text-peacock' },
   completed: { label: 'Completed', style: 'border-tulasi text-tulasi' },
   cancelled: { label: 'Cancelled', style: 'border-kumkum text-kumkum' },
+  expired: { label: 'Expired', style: 'border-line text-muted' },
 };
-
-const NAMES = ['Srinivas', 'Anjali', 'Murali', 'Kavya', 'Narayana', 'Divya', 'Prasad', 'Sravani', 'Gopal', 'Meenakshi', 'Ramesh', 'Swathi', 'Karthik', 'Lalitha', 'Venu', 'Bhavani'];
-
-/** Made-up bookings so the table and search have something to work on. */
-function samples(): Booking[] {
-  return Array.from({ length: 48 }, (_, i) => {
-    const date = dateKey(addDays(new Date(), (i % 7) - 2));
-    const status: BookingStatus = i % 11 === 3 ? 'cancelled' : i % 7 < 2 ? 'completed' : i % 7 === 2 && i % 2 ? 'checkedIn' : 'booked';
-    return {
-      id: `sample-${i}`,
-      code: `TTD-S${String(1000 + i * 37).slice(-4)}${'ABCDEFGH'[i % 8]}`,
-      owner: 'sample',
-      type: TYPES[(i * 5) % 4],
-      date,
-      hour: SLOT_HOURS[(i * 3) % SLOT_HOURS.length],
-      people: Array.from({ length: 1 + (i % 4) }, (_, k) => ({ name: NAMES[(i + k * 5) % NAMES.length], age: 20 + ((i * 7 + k * 11) % 55), gender: k % 2 ? 'M' : 'F' })),
-      amount: 0,
-      status,
-      createdAt: 0,
-      compartment: 1 + ((i * 13) % 32),
-    };
-  });
-}
 
 function download(name: string, rows: (string | number)[][]) {
   // a leading apostrophe stops spreadsheet programs treating typed text as a formula
@@ -53,8 +31,8 @@ function download(name: string, rows: (string | number)[][]) {
 }
 
 export function Pilgrims() {
-  const real = useDB((d) => d.bookings);
-  const all = useMemo(() => [...real, ...samples()], [real]);
+  const all = useDB((d) => d.bookings);
+  const { demoMode } = useMeta();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'all' | BookingStatus>('all');
   const [open, setOpen] = useState<Booking | null>(null);
@@ -63,7 +41,7 @@ export function Pilgrims() {
 
   return (
     <div className="space-y-5">
-      <PageHead title="Pilgrims" sub={`${formatNumber(rows.length)} bookings match. Sample records are made up.`}>
+      <PageHead title="Pilgrims" sub={`${formatNumber(rows.length)} bookings match.${demoMode ? ' Sample records are made up.' : ''}`}>
         <button
           type="button"
           className="btn-line"
@@ -147,9 +125,10 @@ export function Pilgrims() {
                 type="button"
                 className="btn-line mt-4 border-kumkum text-kumkum"
                 onClick={() => {
-                  cancelBooking(open.id);
+                  cancelBooking(open.id)
+                    .then(() => toast('Booking cancelled.'))
+                    .catch(reportEn);
                   setOpen(null);
-                  toast('Booking cancelled.');
                 }}
               >
                 Cancel booking
@@ -164,21 +143,28 @@ export function Pilgrims() {
 
 export function Reports() {
   const feedback = useDB((d) => d.feedback);
+  const bookings = useDB((d) => d.bookings);
+  const { demoMode } = useMeta();
   const days = useMemo(
     () =>
       Array.from({ length: 14 }, (_, i) => {
         const d = addDays(new Date(), i - 14);
+        const day = `${d.getDate()}/${d.getMonth() + 1}`;
+        if (!demoMode) {
+          const admitted = bookings.filter((b) => b.date === dateKey(d) && (b.status === 'completed' || b.status === 'checkedIn'));
+          return { day, pilgrims: admitted.reduce((a, b) => a + b.people.length, 0) };
+        }
         const weekend = d.getDay() === 0 || d.getDay() === 6;
-        return { day: `${d.getDate()}/${d.getMonth() + 1}`, pilgrims: Math.round((62_000 + ((d.getDate() * 977) % 9000) + (weekend ? 14_000 : 0)) / 100) * 100 };
+        return { day, pilgrims: Math.round((62_000 + ((d.getDate() * 977) % 9000) + (weekend ? 14_000 : 0)) / 100) * 100 };
       }),
-    [],
+    [bookings, demoMode],
   );
   const average = feedback.length ? feedback.reduce((a, f) => a + f.rating, 0) / feedback.length : 0;
   const spread = [1, 2, 3, 4, 5].map((n) => ({ rating: `${n}`, count: feedback.filter((f) => f.rating === n).length }));
 
   return (
     <div className="space-y-6">
-      <PageHead title="Reports" sub="Daily totals below are sample figures. Feedback is what pilgrims sent from this browser.">
+      <PageHead title="Reports" sub={`${demoMode ? 'Daily totals below are made-up sample figures.' : 'Daily totals count pilgrims admitted on passes.'} Feedback is what pilgrims sent.`}>
         <button type="button" className="btn-line" onClick={() => download('daily-darshan.csv', [['Day', 'Pilgrims'], ...days.map((d) => [d.day, d.pilgrims])])}>
           <Download className="h-4 w-4" />
           Download CSV
@@ -192,7 +178,7 @@ export function Reports() {
             <BarChart data={days} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="rgb(var(--line))" strokeOpacity={0.45} vertical={false} />
               <XAxis dataKey="day" {...axis} />
-              <YAxis {...axis} axisLine={false} tickFormatter={(v: number) => `${v / 1000}k`} />
+              <YAxis {...axis} axisLine={false} allowDecimals={false} tickFormatter={(v: number) => (v >= 1000 ? `${v / 1000}k` : `${v}`)} />
               <Tooltip {...tooltip} cursor={{ fill: 'rgb(var(--raised))' }} formatter={(v: number) => [formatNumber(v), 'Pilgrims']} />
               <Bar dataKey="pilgrims" fill="rgb(var(--gold))" radius={[4, 4, 0, 0]} maxBarSize={28} />
             </BarChart>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { Moon, Sun, X } from 'lucide-react';
+import { errorText } from '../lib/i18n';
 import { prefs, usePrefs } from '../lib/store';
 import type { Lang } from '../lib/types';
 
@@ -25,6 +26,10 @@ export function toast(text: string, tone: Toast['tone'] = 'ok') {
   update({ toasts: [...ui.toasts, { id, text, tone }] });
   window.setTimeout(() => update({ toasts: ui.toasts.filter((t) => t.id !== id) }), 4200);
 }
+
+/** Tell the person why something they did failed. Staff and control room screens are in English. */
+export const report = (error: unknown) => toast(errorText(prefs.get().lang, error), 'bad');
+export const reportEn = (error: unknown) => toast(errorText('en', error), 'bad');
 
 export function Toasts() {
   const { toasts } = useUI();

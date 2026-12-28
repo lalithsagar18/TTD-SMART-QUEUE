@@ -2,13 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Megaphone, Sparkles, Volume2 } from 'lucide-react';
 import { LiveRiver, stressColour } from '../../components/LiveRiver';
-import { PageHead, Toggle, toast } from '../../components/ui';
+import { PageHead, Toggle, reportEn, toast } from '../../components/ui';
 import { broadcast, setAlert, updateSettings } from '../../lib/actions';
 import { speak } from '../../lib/audio';
 import { formatDuration, formatNumber, translate, type Key } from '../../lib/i18n';
 import { COMPARTMENT_CAP, compartments, liveStats, stations, waitNow } from '../../lib/sim';
 import { useDB, useNow } from '../../lib/store';
-import type { Alert, Settings, ZoneId } from '../../lib/types';
+import type { Alert, Settings, Tunable, ZoneId } from '../../lib/types';
 
 export const zoneName = (z: ZoneId) => translate('en', `z_${z}` as Key);
 
@@ -21,7 +21,7 @@ export const LEVEL: Record<Alert['level'], { label: string; style: string }> = {
 /** The one change that would shorten the wait the most right now. */
 function suggestion(s: Settings, now: number) {
   const base = waitNow('ssd', now, s);
-  const options: { title: string; patch: Partial<Settings> }[] = [];
+  const options: { title: string; patch: Partial<Tunable> }[] = [];
   if (s.gatesOpen < 6) options.push({ title: `Open gate ${s.gatesOpen + 1}`, patch: { gatesOpen: s.gatesOpen + 1 } });
   if (s.arrivals > s.throughput * 0.85) options.push({ title: 'Release tokens more slowly', patch: { arrivals: Math.round((s.arrivals * 0.88) / 100) * 100 } });
   const scored = options.map((o) => ({ ...o, wait: waitNow('ssd', now, { ...s, ...o.patch }) })).sort((a, b) => a.wait - b.wait);
@@ -47,25 +47,29 @@ export function Command() {
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
-    broadcast(message);
-    if (aloud) speak(message, 'en');
-    toast('Announcement sent to every pilgrim screen.');
-    setMessage('');
+    broadcast(message)
+      .then(() => {
+        if (aloud) speak(message, 'en');
+        toast('Announcement sent to every pilgrim screen.');
+        setMessage('');
+      })
+      .catch(reportEn);
   };
 
   return (
     <div className="space-y-6">
       <PageHead title="Command centre" sub={new Date(now).toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', second: '2-digit' })}>
         <div className="w-60">
-          <Toggle on={settings.festival} onChange={(festival) => updateSettings({ festival })} label="Festival mode" help="Plan for Brahmotsavam crowds" />
+          <Toggle on={settings.festival} onChange={(festival) => updateSettings({ festival }).catch(reportEn)} label="Festival mode" help="Plan for Brahmotsavam crowds" />
         </div>
       </PageHead>
 
       <dl className="grid grid-cols-2 border-y border-line lg:grid-cols-4">
         {[
           ['Pilgrims in the queue', formatNumber(stats.inQueue)],
-          ['Darshan completed today', formatNumber(stats.darshanToday)],
-          ['Reaching darshan per hour', formatNumber(stats.perHour)],
+          // without the demo crowd these are counts from the gate, not estimates
+          [settings.demoCrowd ? 'Darshan completed today' : 'Admitted at the gate today', formatNumber(stats.darshanToday)],
+          [settings.demoCrowd ? 'Reaching darshan per hour' : 'Admitted in the last hour', formatNumber(stats.perHour)],
           ['Sarva Darshan wait', formatDuration('en', stats.avgWait)],
         ].map(([label, value]) => (
           <div key={label} className="py-4 pr-4">
@@ -74,6 +78,7 @@ export function Command() {
           </div>
         ))}
       </dl>
+      {settings.demoCrowd && <p className="!mt-2 text-sm text-muted">Queue figures include a made-up demo crowd. Turn it off under Settings.</p>}
 
       <section className="panel p-4">
         <h2 className="mb-1 font-display text-2xl">Live flow</h2>
@@ -98,14 +103,15 @@ export function Command() {
               <>
                 <p className="mt-2 text-lg font-bold">{tip.title}</p>
                 <p className="text-muted">
-                  At today's demo rates, the Sarva Darshan wait would fall from {formatDuration('en', tip.base)} to {formatDuration('en', tip.wait)}.
+                  At today's rates, the Sarva Darshan wait would fall from {formatDuration('en', tip.base)} to {formatDuration('en', tip.wait)}.
                 </p>
                 <button
                   type="button"
                   className="btn-gold mt-3"
                   onClick={() => {
-                    updateSettings(tip.patch);
-                    toast(`Applied: ${tip.title}.`);
+                    updateSettings(tip.patch)
+                      .then(() => toast(`Applied: ${tip.title}.`))
+                      .catch(reportEn);
                   }}
                 >
                   Apply change
@@ -135,7 +141,7 @@ export function Command() {
                       {a.assignee ? `, ${a.assignee} is on it` : ''}
                     </span>
                   </span>
-                  <button type="button" className="btn-line !min-h-[2rem] !px-3 text-xs" onClick={() => setAlert(a.id, { status: 'resolved' })}>
+                  <button type="button" className="btn-line !min-h-[2rem] !px-3 text-xs" onClick={() => setAlert(a.id, { status: 'resolved' }).catch(reportEn)}>
                     Resolve
                   </button>
                 </li>

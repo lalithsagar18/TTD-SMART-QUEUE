@@ -27,7 +27,7 @@ import { Companion, SosDialog } from '../components/Companion';
 import { LangSelect, ThemeButton, setSOS } from '../components/ui';
 import { signOut } from '../lib/actions';
 import { useT, type Key } from '../lib/i18n';
-import { useDB, useSession } from '../lib/store';
+import { useDB, useMeta, useSession } from '../lib/store';
 import type { Role } from '../lib/types';
 
 function useGuard(role: Role) {
@@ -37,7 +37,7 @@ function useGuard(role: Role) {
 
 function SignOut({ label }: { label: string }) {
   return (
-    <button type="button" className="btn-quiet !min-h-[2.5rem] !px-3" onClick={signOut} title={label} aria-label={label}>
+    <button type="button" className="btn-quiet !min-h-[2.5rem] !px-3" onClick={() => void signOut()} title={label} aria-label={label}>
       <LogOut className="h-4 w-4" />
     </button>
   );
@@ -193,6 +193,7 @@ const ADMIN_NAV = [
 export function AdminShell() {
   const session = useGuard('admin');
   const open = useDB((d) => d.alerts).filter((a) => a.status === 'open').length;
+  const { demoMode } = useMeta();
   const { pathname } = useLocation();
   if (!session) return <Navigate to="/login" replace />;
 
@@ -235,7 +236,7 @@ export function AdminShell() {
       </aside>
       <main key={pathname} className="rise min-w-0 px-4 py-6 lg:pl-8 lg:pr-24">
         <Outlet />
-        <p className="mt-10 text-sm text-muted">Concept demo with made-up data. Not an official TTD system.</p>
+        <p className="mt-10 text-sm text-muted">{demoMode ? 'Concept demo with made-up data. Not an official TTD system.' : 'Concept build. Not an official TTD system.'}</p>
       </main>
       <Companion />
     </div>

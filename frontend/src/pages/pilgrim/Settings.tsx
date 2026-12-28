@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Diya } from '../../components/Art';
-import { LANGS, PageHead, Segmented, Toggle } from '../../components/ui';
+import { LANGS, PageHead, Segmented, Toggle, report } from '../../components/ui';
 import { addFeedback } from '../../lib/actions';
 import { chime } from '../../lib/audio';
 import { useT, type Key } from '../../lib/i18n';
@@ -27,9 +27,12 @@ export function Settings() {
 
   const send = (e: FormEvent) => {
     e.preventDefault();
-    addFeedback({ owner: me.id, rating, tags, comment: comment.trim() });
-    chime(true);
-    setSent(true);
+    addFeedback({ rating, tags, comment: comment.trim() })
+      .then(() => {
+        chime(true);
+        setSent(true);
+      })
+      .catch(report);
   };
 
   return (

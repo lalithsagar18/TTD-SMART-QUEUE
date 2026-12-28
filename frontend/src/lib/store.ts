@@ -1,17 +1,16 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { DB, Prefs, Session } from './types';
-import { seed } from './seed';
+import { DEFAULT_SETTINGS } from './sim';
 
 /**
- * Demo data layer. World data lives in localStorage (shared between tabs, so an
- * admin tab can broadcast to a pilgrim tab). The sign-in lives in sessionStorage
- * so each tab can be a different person. The backend phase replaces this file
- * and actions.ts; screens only talk to those two.
+ * What the screens read. `db` is a copy of what the server lets this sign-in see,
+ * held in memory only. The sign-in lives in sessionStorage so each tab can be a
+ * different person; choices such as language are remembered on the device.
  */
-function createStore<T>(key: string, initial: () => T, storage: () => Storage) {
+function createStore<T>(initial: () => T, saved?: { key: string; storage: () => Storage }) {
   const read = (): T => {
     try {
-      const raw = storage().getItem(key);
+      const raw = saved?.storage().getItem(saved.key);
       if (raw) return JSON.parse(raw) as T;
     } catch {
       /* corrupted or blocked storage: start fresh */
@@ -23,7 +22,7 @@ function createStore<T>(key: string, initial: () => T, storage: () => Storage) {
   const emit = () => listeners.forEach((l) => l());
 
   window.addEventListener('storage', (e) => {
-    if (e.key === key) {
+    if (saved && e.key === saved.key) {
       state = read();
       emit();
     }
@@ -34,7 +33,7 @@ function createStore<T>(key: string, initial: () => T, storage: () => Storage) {
     set(next: T | ((prev: T) => T)) {
       state = typeof next === 'function' ? (next as (p: T) => T)(state) : next;
       try {
-        storage().setItem(key, JSON.stringify(state));
+        saved?.storage().setItem(saved.key, JSON.stringify(state));
       } catch {
         /* private mode: keep working in memory */
       }
@@ -49,19 +48,46 @@ function createStore<T>(key: string, initial: () => T, storage: () => Storage) {
   };
 }
 
-export const db = createStore<DB>('ttdsq.db.v1', seed, () => localStorage);
+export const emptyDB = (): DB => ({
+  bookings: [],
+  alerts: [],
+  announcements: [],
+  scans: [],
+  family: [],
+  staff: [],
+  feedback: [],
+  audit: [],
+  settings: {
+    ...DEFAULT_SETTINGS,
+    demoCrowd: false,
+    real: { compartments: Array<number>(32).fill(0), admittedToday: 0, completedToday: 0, admittedLastHour: 0 },
+  },
+});
 
-export const session = createStore<Session | null>('ttdsq.session', () => null, () => sessionStorage);
+export const db = createStore<DB>(emptyDB);
 
-export const prefs = createStore<Prefs>(
-  'ttdsq.prefs',
-  () => ({ lang: 'en', theme: 'night', elder: false, sound: true, speak: false }),
-  () => localStorage,
-);
+export interface Meta {
+  ready: boolean;
+  offline: boolean;
+  demoMode: boolean;
+  demoStaff?: { id: string; name: string };
+  demoAdmin?: { id: string; name: string };
+}
+export const meta = createStore<Meta>(() => ({ ready: false, offline: false, demoMode: false }));
+
+export const session = createStore<Session | null>(() => null, { key: 'ttdsq.session.v2', storage: () => sessionStorage });
+
+export const prefs = createStore<Prefs>(() => ({ lang: 'en', theme: 'night', elder: false, sound: true, speak: false }), {
+  key: 'ttdsq.prefs',
+  storage: () => localStorage,
+});
 
 /** Select a slice of the store. Selectors must return existing references, not new objects. */
 export function useDB<T>(select: (d: DB) => T): T {
   return useSyncExternalStore(db.subscribe, () => select(db.get()));
+}
+export function useMeta() {
+  return useSyncExternalStore(meta.subscribe, meta.get);
 }
 export function useSession() {
   return useSyncExternalStore(session.subscribe, session.get);

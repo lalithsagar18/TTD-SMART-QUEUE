@@ -1,16 +1,7 @@
-fastapi
-uvicorn
-pydantic
-pydantic-settings
-python-jose[cryptography]
-passlib[bcrypt]
-websockets
-pandas
-numpy
-scikit-learn
-python-dotenv
-python-multipart
-pytest
-httpx
-supabase
-joblib
+fastapi==0.141.1
+uvicorn[standard]==0.49.0
+sqlalchemy==2.0.51
+pydantic==2.13.4
+alembic==1.19.1
+python-dotenv==1.2.2
+psycopg2-binary==2.9.12  # only used when DATABASE_URL points at Postgres

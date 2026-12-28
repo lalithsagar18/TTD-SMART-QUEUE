@@ -46,6 +46,7 @@ export function Queue() {
           </div>
         )}
       </dl>
+      {settings.demoCrowd && <p className="-mt-4 mb-5 text-sm text-muted">{t('crowdNote')}</p>}
 
       <div className="mb-3 flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs font-semibold text-muted">
         {(['calm', 'moderate', 'busy'] as const).map((b) => (

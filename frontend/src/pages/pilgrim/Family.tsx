@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Trash2, UserPlus } from 'lucide-react';
 import { HillMap } from '../../components/HillMap';
-import { PageHead } from '../../components/ui';
+import { PageHead, report } from '../../components/ui';
 import { addMember, removeMember, setMissing } from '../../lib/actions';
 import { chime } from '../../lib/audio';
 import { useT, type Key } from '../../lib/i18n';
@@ -17,9 +17,12 @@ export function Family() {
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    addMember({ owner: me.id, name: name.trim(), relation: relation.trim(), zone: 'gate' });
-    setName('');
-    setRelation('');
+    addMember({ name: name.trim(), relation: relation.trim(), zone: 'gate' })
+      .then(() => {
+        setName('');
+        setRelation('');
+      })
+      .catch(report);
   };
 
   return (
@@ -43,7 +46,7 @@ export function Family() {
                   {t(`z_${m.zone}` as Key)}
                 </p>
               </div>
-              <button type="button" className="btn-quiet !min-h-0 !p-2" onClick={() => removeMember(m.id)} aria-label={`${t('remove')} ${m.name}`}>
+              <button type="button" className="btn-quiet !min-h-0 !p-2" onClick={() => removeMember(m.id).catch(report)} aria-label={`${t('remove')} ${m.name}`}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
@@ -52,8 +55,9 @@ export function Family() {
               type="button"
               className={`btn mt-3 w-full ${m.missing ? 'bg-tulasi text-bg' : 'border border-kumkum text-kumkum hover:bg-kumkum/10'}`}
               onClick={() => {
-                setMissing(m.id, !m.missing);
-                chime(m.missing);
+                setMissing(m.id, !m.missing)
+                  .then(() => chime(m.missing))
+                  .catch(report);
               }}
             >
               {m.missing ? t('found') : t('separated')}
@@ -66,11 +70,11 @@ export function Family() {
       <form onSubmit={add} className="panel mt-4 grid gap-3 p-4 sm:grid-cols-2 sm:items-end [&>button]:sm:col-span-2">
         <label>
           <span className="label">{t('name')}</span>
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="field" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
           <span className="label">{t('relation')}</span>
-          <input className="field" value={relation} onChange={(e) => setRelation(e.target.value)} />
+          <input className="field" maxLength={30} value={relation} onChange={(e) => setRelation(e.target.value)} />
         </label>
         <button type="submit" className="btn-gold">
           <UserPlus className="h-4 w-4" />

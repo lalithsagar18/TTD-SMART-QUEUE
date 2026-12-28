@@ -1,13 +1,14 @@
 export type Role = 'pilgrim' | 'staff' | 'admin';
 export type Lang = 'en' | 'te' | 'hi';
 export type DarshanType = 'ssd' | 'special' | 'divya' | 'priority';
-export type BookingStatus = 'booked' | 'checkedIn' | 'completed' | 'cancelled';
+export type BookingStatus = 'booked' | 'checkedIn' | 'completed' | 'cancelled' | 'expired';
 
 export interface Session {
   role: Role;
   name: string;
   /** mobile number for pilgrims, staff id otherwise */
   id: string;
+  token: string;
 }
 
 export interface Person {
@@ -21,13 +22,15 @@ export interface Booking {
   code: string;
   owner: string;
   type: DarshanType;
-  date: string; // YYYY-MM-DD, local
+  date: string; // YYYY-MM-DD, India time
   hour: number; // 0-23
   people: Person[];
   amount: number;
   status: BookingStatus;
   createdAt: number;
   compartment: number;
+  /** what the QR code holds: the pass code and the server's signature */
+  qr: string;
   journeyStart?: number;
   journeySpeed?: number; // 1 = real time, 90 = demo
 }
@@ -99,7 +102,16 @@ export interface Feedback {
   createdAt: number;
 }
 
-export interface Settings {
+export interface AuditEntry {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+  detail: string;
+}
+
+/** What the control room can set. */
+export interface Tunable {
   gatesOpen: number;
   throughput: number; // pilgrims through darshan per hour
   arrivals: number; // pilgrims arriving per hour
@@ -107,8 +119,14 @@ export interface Settings {
   shares: Record<DarshanType, number>; // percent of darshan capacity
 }
 
+export interface Settings extends Tunable {
+  /** add a made-up crowd on top of the pilgrims actually counted */
+  demoCrowd: boolean;
+  /** counted by the server from bookings and gate scans */
+  real: { compartments: number[]; admittedToday: number; completedToday: number; admittedLastHour: number };
+}
+
 export interface DB {
-  users: { id: string; name: string }[];
   bookings: Booking[];
   alerts: Alert[];
   announcements: Announcement[];
@@ -116,6 +134,7 @@ export interface DB {
   family: Member[];
   staff: StaffMember[];
   feedback: Feedback[];
+  audit: AuditEntry[];
   settings: Settings;
 }
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import { GoldPass } from '../../components/GoldPass';
-import { Dialog, PageHead } from '../../components/ui';
+import { Dialog, PageHead, report } from '../../components/ui';
 import { cancelBooking } from '../../lib/actions';
 import { useT, type Key } from '../../lib/i18n';
 import { parseKey, slotTime } from '../../lib/sim';
@@ -14,7 +14,7 @@ export function Passes() {
   const all = useDB((d) => d.bookings);
   const mine = all.filter((b) => b.owner === me.id);
   const upcoming = mine.filter((b) => b.status === 'booked' || b.status === 'checkedIn').sort((a, b) => +slotTime(a) - +slotTime(b));
-  const past = mine.filter((b) => b.status === 'completed' || b.status === 'cancelled');
+  const past = mine.filter((b) => b.status === 'completed' || b.status === 'cancelled' || b.status === 'expired');
   const [chosen, setChosen] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const current = upcoming.find((b) => b.id === chosen) ?? upcoming[0];
@@ -74,7 +74,9 @@ export function Passes() {
                               {day(parseKey(b.date))}, {hour(b.hour)}, {b.code}
                             </span>
                           </span>
-                          <span className={`chip ${b.status === 'cancelled' ? 'border-kumkum text-kumkum' : b.status === 'completed' ? 'border-tulasi text-tulasi' : 'border-gold text-gold'}`}>
+                          <span
+                            className={`chip ${b.status === 'cancelled' ? 'border-kumkum text-kumkum' : b.status === 'completed' ? 'border-tulasi text-tulasi' : b.status === 'expired' ? 'border-line text-muted' : 'border-gold text-gold'}`}
+                          >
                             {t(`${b.status}_s` as Key)}
                           </span>
                         </button>
@@ -98,7 +100,7 @@ export function Passes() {
             type="button"
             className="btn bg-kumkum text-white"
             onClick={() => {
-              if (current) cancelBooking(current.id);
+              if (current) cancelBooking(current.id).catch(report);
               setChosen(null);
               setConfirming(false);
             }}

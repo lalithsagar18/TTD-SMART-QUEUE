@@ -3,7 +3,7 @@
  * so two tabs always agree and nothing needs to be saved while it "runs".
  * These are illustrative figures, not TTD data.
  */
-import type { Booking, DarshanType, Settings, ZoneId } from './types';
+import type { Booking, DarshanType, Settings, Tunable, ZoneId } from './types';
 
 export const TYPES: DarshanType[] = ['ssd', 'special', 'divya', 'priority'];
 
@@ -14,7 +14,7 @@ export const DARSHAN: Record<DarshanType, { price: number; base: number }> = {
   priority: { price: 0, base: 55 },
 };
 
-export const DEFAULT_SETTINGS: Settings = {
+export const DEFAULT_SETTINGS: Tunable = {
   gatesOpen: 3,
   throughput: 4000,
   arrivals: 3700,
@@ -96,6 +96,12 @@ export function waitNow(type: DarshanType, now: number, s: Settings) {
 }
 
 export function compartments(now: number, s: Settings) {
+  const seat = (people: number, i: number) => {
+    const count = Math.min(COMPARTMENT_CAP, people);
+    return { id: i + 1, fill: count / COMPARTMENT_CAP, count };
+  };
+  // without the made-up demo crowd, only pilgrims counted by the server are shown
+  if (!s.demoCrowd) return s.real.compartments.map(seat);
   const d = new Date(now);
   const pressure = clamp(
     (0.25 + crowd(dateKey(d), d.getHours())) * (s.arrivals / s.throughput) * (s.festival ? 1.3 : 1) * (1 + (3 - s.gatesOpen) * 0.1),
@@ -103,26 +109,28 @@ export function compartments(now: number, s: Settings) {
     1.15,
   );
   return Array.from({ length: 32 }, (_, i) => {
-    const fill = clamp(pressure * (1.12 - i * 0.012) + 0.24 * wobble(now / 40000 + i * 0.7, i), 0.04, 1);
-    return { id: i + 1, fill, count: Math.round(fill * COMPARTMENT_CAP) };
+    const made = clamp(pressure * (1.12 - i * 0.012) + 0.24 * wobble(now / 40000 + i * 0.7, i), 0.04, 1);
+    return seat(Math.round(made * COMPARTMENT_CAP) + s.real.compartments[i], i);
   });
 }
 
 export function liveStats(now: number, s: Settings) {
   const d = new Date(now);
   const inComplex = compartments(now, s).reduce((a, c) => a + c.count, 0);
+  const avgWait = waitNow('ssd', now, s);
+  if (!s.demoCrowd) return { inQueue: inComplex, inComplex, perHour: s.real.admittedLastHour, darshanToday: s.real.admittedToday, avgWait };
   const inQueue = Math.round(inComplex * 1.38 + 600 * wobble(now / 50000, 9));
   const perHour = Math.round(s.throughput * (0.7 + s.gatesOpen * 0.1) * (0.96 + 0.04 * wobble(now / 20000, 2)));
   const darshanToday = Math.round(s.throughput * 0.82 * (d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600));
-  return { inQueue, inComplex, perHour, darshanToday, avgWait: waitNow('ssd', now, s) };
+  return { inQueue, inComplex, perHour, darshanToday, avgWait };
 }
 
 /** The stations pilgrims flow through, with how stretched each one is (0..1.2). */
 export function stations(now: number, s: Settings) {
   const comps = compartments(now, s);
   const complex = comps.reduce((a, c) => a + c.fill, 0) / comps.length;
-  const load = s.arrivals / s.throughput;
-  const w = (i: number) => 0.09 * wobble(now / 25000 + i, i + 11);
+  const load = s.demoCrowd ? s.arrivals / s.throughput : 1;
+  const w = (i: number) => (s.demoCrowd ? 0.09 * wobble(now / 25000 + i, i + 11) : 0);
   const gates = 1 + (3 - s.gatesOpen) * 0.22;
   const list: [ZoneId, number][] = [
     ['gate', clamp(complex * 0.8 * gates + w(1), 0.05, 1.2)],
@@ -130,7 +138,7 @@ export function stations(now: number, s: Settings) {
     ['complex', clamp(complex + w(3), 0.05, 1.2)],
     ['lines', clamp(complex * 0.95 * load + w(4), 0.05, 1.2)],
     ['mahadwaram', clamp(complex * 0.85 * load + w(5), 0.05, 1.2)],
-    ['temple', clamp(0.62 * load + (s.festival ? 0.18 : 0) + w(6), 0.05, 1.2)],
+    ['temple', clamp((s.demoCrowd ? 0.62 * load + (s.festival ? 0.18 : 0) : complex) + w(6), 0.05, 1.2)],
     ['laddu', clamp(complex * 0.6 + w(7), 0.05, 1.2)],
   ];
   return list.map(([zone, stress]) => ({ zone, stress }));

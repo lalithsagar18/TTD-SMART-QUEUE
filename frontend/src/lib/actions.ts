@@ -1,131 +1,82 @@
 /**
- * Everything the screens can change. This is the contract for the backend phase:
- * each function here becomes an API call. Sign-in is a demo and checks no real
- * credentials.
+ * Everything the screens can change. Each function is one call to the server,
+ * which decides whether it is allowed; then the screens reload what they show.
  */
-import { db, session } from './store';
-import { DARSHAN, dateKey, parseKey, DEFAULT_SETTINGS } from './sim';
-import { formatDay } from './i18n';
-import { DEMO_PILGRIM, seed } from './seed';
-import type { Alert, Booking, DarshanType, Feedback, Member, Person, Role, Settings, StaffMember, ZoneId } from './types';
+import { ApiError, api } from './api';
+import { db, emptyDB, session } from './store';
+import { applyState, endSession, fetchState, refresh } from './sync';
+import type { Alert, Booking, DarshanType, Person, Role, Session, Settings, Tunable, ZoneId } from './types';
 
-export const DEMO_OTP = '108108';
-export const DEMO_STAFF = { id: 'SEVA-104', name: 'Ravi' };
-export const DEMO_ADMIN = { id: 'CTRL-001', name: 'Control room' };
-
-const uid = () => Math.random().toString(36).slice(2, 10);
-
-export function findUser(mobile: string) {
-  return db.get().users.find((u) => u.id === mobile);
-}
-
-export function signInPilgrim(mobile: string, name?: string) {
-  let user = findUser(mobile);
-  if (!user) {
-    user = { id: mobile, name: (name ?? '').trim() || 'Devotee' };
-    db.set((d) => ({ ...d, users: [...d.users, user!] }));
-  }
-  session.set({ role: 'pilgrim', id: user.id, name: user.name });
-}
-
-export function signInDemo(role: Role) {
-  if (role === 'pilgrim') signInPilgrim(DEMO_PILGRIM.id, DEMO_PILGRIM.name);
-  else {
-    const who = role === 'staff' ? DEMO_STAFF : DEMO_ADMIN;
-    session.set({ role, id: who.id, name: who.name });
+async function act<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = session.get()?.token;
+  try {
+    const result = await api<T>(method, path, body, token);
+    await refresh();
+    return result;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401 && token) await endSession(token);
+    else void refresh(); // for example a slot that filled up: show how things stand now
+    throw error;
   }
 }
 
-export function signOut() {
-  session.set(null);
+/* ---------- sign-in ---------- */
+
+export interface Auth {
+  token: string;
+  user: Omit<Session, 'token'>;
 }
 
-export function createBooking(input: { owner: string; type: DarshanType; date: string; hour: number; people: Person[] }): Booking {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const code = 'TTD-' + Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
-  const booking: Booking = {
-    ...input,
-    id: uid(),
-    code,
-    amount: DARSHAN[input.type].price * input.people.length,
-    status: 'booked',
-    createdAt: Date.now(),
-    compartment: 1 + Math.floor(Math.random() * 32),
+export const requestOtp = (mobile: string) => api<{ sent: boolean; demoCode?: string }>('POST', '/auth/otp', { mobile });
+export const verifyOtp = (mobile: string, code: string, name: string) =>
+  api<Auth | { needsName: true }>('POST', '/auth/verify', { mobile, code, name });
+export const staffSignIn = (loginId: string, password: string) => api<Auth>('POST', '/auth/staff', { loginId, password });
+export const demoSignIn = (role: Role) => api<Auth>('POST', '/auth/demo', { role });
+
+/** Loads what this sign-in can see first, so its first screen is not empty. Call the result to step in. */
+export async function prepare({ token, user }: Auth) {
+  const state = await fetchState(token);
+  return () => {
+    applyState(state);
+    session.set({ ...user, token });
+    void refresh();
   };
-  db.set((d) => ({ ...d, bookings: [booking, ...d.bookings] }));
-  return booking;
 }
 
-const patchBooking = (id: string, patch: Partial<Booking>) =>
-  db.set((d) => ({ ...d, bookings: d.bookings.map((b) => (b.id === id ? { ...b, ...patch } : b)) }));
-
-export const cancelBooking = (id: string) => patchBooking(id, { status: 'cancelled', journeyStart: undefined });
-export const startJourney = (id: string, speed: number) =>
-  patchBooking(id, { status: 'checkedIn', journeyStart: Date.now(), journeySpeed: speed });
-export const resetJourney = (id: string) => patchBooking(id, { status: 'booked', journeyStart: undefined });
-export const completeBooking = (id: string) => patchBooking(id, { status: 'completed' });
-
-export function verifyPass(raw: string, gate: string): { ok: boolean; note: string; booking?: Booking } {
-  const code = raw.trim().toUpperCase();
-  const booking = db.get().bookings.find((b) => b.code === code);
-  let ok = false;
-  let note: string;
-  if (!booking) note = 'No pass has this code. Check the letters and try again.';
-  else if (booking.status === 'cancelled') note = 'This pass was cancelled.';
-  else if (booking.status === 'completed') note = 'Darshan is already completed on this pass.';
-  else if (booking.status === 'checkedIn') note = 'This pass has already been checked in.';
-  else if (booking.date !== dateKey(new Date())) note = `This pass is for ${formatDay('en', parseKey(booking.date))}, not today.`;
-  else {
-    ok = true;
-    note = `Admit ${booking.people.length}. Send to compartment ${booking.compartment}.`;
-    startJourney(booking.id, 1);
-  }
-  db.set((d) => ({ ...d, scans: [{ id: uid(), code, at: Date.now(), ok, note, gate }, ...d.scans].slice(0, 60) }));
-  return { ok, note, booking: db.get().bookings.find((b) => b.code === code) };
+export async function signOut() {
+  const token = session.get()?.token;
+  session.set(null);
+  // nothing of this person's stays on screen
+  db.set(({ settings, announcements }) => ({ ...emptyDB(), settings, announcements }));
+  if (token) await api('POST', '/auth/signout', undefined, token).catch(() => {});
+  await refresh();
 }
 
-export function addAlert(a: Pick<Alert, 'level' | 'title' | 'zone' | 'source'>) {
-  db.set((d) => ({ ...d, alerts: [{ ...a, id: uid(), createdAt: Date.now(), status: 'open' as const }, ...d.alerts].slice(0, 60) }));
-}
-export function setAlert(id: string, patch: Partial<Alert>) {
-  db.set((d) => ({ ...d, alerts: d.alerts.map((a) => (a.id === id ? { ...a, ...patch } : a)) }));
-}
-export function raiseSOS(who: string, zone: ZoneId, kind: string) {
-  addAlert({ level: 'critical', title: `${kind}: help requested by ${who}`, zone, source: 'pilgrim' });
-}
+/* ---------- pilgrim ---------- */
 
-export function broadcast(text: string) {
-  const clean = text.trim();
-  if (!clean) return;
-  db.set((d) => ({ ...d, announcements: [{ id: uid(), text: clean, createdAt: Date.now() }, ...d.announcements].slice(0, 30) }));
+export async function createBooking(input: { type: DarshanType; date: string; hour: number; people: Person[] }) {
+  return (await act<{ booking: Booking }>('POST', '/bookings', input)).booking;
 }
+export const cancelBooking = (id: string) => act('POST', `/bookings/${id}/cancel`);
+/** The sped-up walk through the queue, available in demo mode only. */
+export const demoJourney = (id: string, action: 'start' | 'reset' | 'complete') => act('POST', `/demo/bookings/${id}/journey`, { action });
+export const raiseSOS = (kind: 'Medical' | 'Lost person' | 'Safety', zone: ZoneId) => act('POST', '/sos', { kind, zone });
+export const addFeedback = (feedback: { rating: number; tags: string[]; comment: string }) => act('POST', '/feedback', feedback);
+export const addMember = (member: { name: string; relation: string; zone: ZoneId }) => act('POST', '/family', member);
+export const removeMember = (id: string) => act('DELETE', `/family/${id}`);
+export const setMissing = (id: string, missing: boolean) => act('POST', `/family/${id}/missing`, { missing });
 
-export function updateSettings(patch: Partial<Settings>) {
-  db.set((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
-}
-export const resetSettings = () => updateSettings(DEFAULT_SETTINGS);
+/* ---------- gate ---------- */
 
-export function addFeedback(f: Omit<Feedback, 'id' | 'createdAt'>) {
-  db.set((d) => ({ ...d, feedback: [{ ...f, id: uid(), createdAt: Date.now() }, ...d.feedback] }));
-}
+export const verifyPass = (code: string, gate: string) =>
+  act<{ ok: boolean; note: string; booking: Booking | null }>('POST', '/gate/verify', { code: code.slice(0, 120), gate });
 
-export function addMember(m: Omit<Member, 'id' | 'missing'>) {
-  db.set((d) => ({ ...d, family: [...d.family, { ...m, id: uid(), missing: false }] }));
-}
-export function removeMember(id: string) {
-  db.set((d) => ({ ...d, family: d.family.filter((m) => m.id !== id) }));
-}
-export function setMissing(id: string, missing: boolean) {
-  const m = db.get().family.find((x) => x.id === id);
-  if (!m) return;
-  db.set((d) => ({ ...d, family: d.family.map((x) => (x.id === id ? { ...x, missing } : x)) }));
-  if (missing) addAlert({ level: 'critical', title: `Missing family member: ${m.name} (${m.relation})`, zone: m.zone, source: 'pilgrim' });
-}
+/* ---------- control room ---------- */
 
-export function patchStaff(id: string, patch: Partial<StaffMember>) {
-  db.set((d) => ({ ...d, staff: d.staff.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
-}
-
-export function resetDemo() {
-  db.set(seed());
-}
+export const addAlert = (alert: Pick<Alert, 'level' | 'title' | 'zone'>) => act('POST', '/admin/alerts', alert);
+export const setAlert = (id: string, patch: { status?: Alert['status']; assignee?: string | null }) => act('PATCH', `/admin/alerts/${id}`, patch);
+export const broadcast = (text: string) => act('POST', '/admin/announcements', { text });
+export const updateSettings = (patch: Partial<Tunable & Pick<Settings, 'demoCrowd'>>) => act('PATCH', '/admin/settings', patch);
+export const resetSettings = () => act('POST', '/admin/settings/reset');
+export const patchStaff = (id: string, patch: { zone?: ZoneId; onDuty?: boolean }) => act('PATCH', `/admin/team/${id}`, patch);
+export const resetDemo = () => act('POST', '/admin/reset');

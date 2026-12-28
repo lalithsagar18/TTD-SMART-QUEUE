@@ -5,7 +5,7 @@ import { HeartPulse, Mic, Send, ShieldAlert, UserRoundSearch, X } from 'lucide-r
 import { raiseSOS } from '../lib/actions';
 import { ADMIN_EXAMPLES, EXAMPLES, ask, nextBooking, type Reply } from '../lib/assistant';
 import { chime, speak, stopSpeaking } from '../lib/audio';
-import { translate, useT, type Key } from '../lib/i18n';
+import { errorText, translate, useT, type Key } from '../lib/i18n';
 import { prefs, useSession } from '../lib/store';
 import { listen } from '../lib/voice';
 import { Conch } from './Art';
@@ -37,9 +37,10 @@ export function Companion({ raised = false }: { raised?: boolean }) {
   const examples = admin ? ADMIN_EXAMPLES : EXAMPLES[lang];
 
   /** Ask, record the exchange and carry out what needs no confirmation. */
-  const run = (text: string) => {
-    const reply = ask(text);
-    setMessages((m) => [...m, { from: 'me', text }, { from: 'bot', text: reply.text, reply }]);
+  const run = async (text: string) => {
+    setMessages((m) => [...m, { from: 'me', text }]);
+    const reply: Reply = await ask(text).catch((e) => ({ text: errorText(admin ? 'en' : prefs.get().lang, e) }));
+    setMessages((m) => [...m, { from: 'bot', text: reply.text, reply }]);
     if (reply.sos) setSOS(true);
     else if (reply.go && !reply.button) navigate(reply.go);
     return reply;
@@ -65,8 +66,8 @@ export function Companion({ raised = false }: { raised?: boolean }) {
           messages={messages}
           examples={examples}
           admin={admin}
-          onSend={(text) => {
-            const reply = run(text);
+          onSend={async (text) => {
+            const reply = await run(text);
             if (prefs.get().speak) speak(reply.text, admin ? 'en' : prefs.get().lang);
             // step aside when a screen opens, after a moment to read the reply on wide screens
             if (reply.sos) setPanel('none');
@@ -178,7 +179,7 @@ function Voice({
   admin,
 }: {
   examples: string[];
-  run: (text: string) => Reply;
+  run: (text: string) => Promise<Reply>;
   onOpen: (to: string) => void;
   onClose: () => void;
   admin: boolean;
@@ -206,10 +207,11 @@ function Voice({
     return () => window.removeEventListener('keydown', esc);
   }, [onClose]);
 
-  const handle = (text: string) => {
+  const handle = async (text: string) => {
     setHeard(text);
     setProblem('');
-    const r = run(text);
+    setReply(null);
+    const r = await run(text);
     setReply(r);
     speak(r.text, admin ? 'en' : prefs.get().lang);
     if (r.sos) onClose();
@@ -303,15 +305,26 @@ function Voice({
 
 export function SosDialog() {
   const { sos } = useUI();
-  const { t } = useT();
+  const { t, lang } = useT();
   const me = useSession();
   const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
 
-  const send = (kind: string) => {
+  // "sent" is shown only once the server has the alert
+  const send = async (kind: 'Medical' | 'Lost person' | 'Safety') => {
     const booking = me && nextBooking(me.id);
-    raiseSOS(me?.name ?? 'a pilgrim', booking?.status === 'checkedIn' ? 'complex' : 'gate', kind);
-    chime(true);
-    setSent(true);
+    setBusy(true);
+    setProblem('');
+    try {
+      await raiseSOS(kind, booking?.status === 'checkedIn' ? 'complex' : 'gate');
+      chime(true);
+      setSent(true);
+    } catch (e) {
+      setProblem(errorText(lang, e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -321,6 +334,7 @@ export function SosDialog() {
       onClose={() => {
         setSOS(false);
         setSent(false);
+        setProblem('');
       }}
     >
       {sent ? (
@@ -336,12 +350,17 @@ export function SosDialog() {
                 ['Safety', 'sosSafety', ShieldAlert],
               ] as const
             ).map(([kind, key, Icon]) => (
-              <button key={kind} type="button" onClick={() => send(kind)} className="flex min-h-[6rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-kumkum font-bold hover:bg-kumkum/15">
+              <button key={kind} type="button" disabled={busy} onClick={() => send(kind)} className="flex min-h-[6rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-kumkum font-bold hover:bg-kumkum/15">
                 <Icon className="h-8 w-8 text-kumkum" />
                 {t(key)}
               </button>
             ))}
           </div>
+          {problem && (
+            <p role="alert" className="mt-3 font-semibold text-kumkum">
+              {problem}
+            </p>
+          )}
         </>
       )}
       <p className="mt-4 text-sm text-muted">{t('sosDemo')}</p>

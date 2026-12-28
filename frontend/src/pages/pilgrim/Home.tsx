@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom';
 import { Map as MapIcon, Megaphone, Play, RotateCcw, Route, Ticket, Timer, UsersRound, Volume2 } from 'lucide-react';
 import { Diya } from '../../components/Art';
 import { Journey } from '../../components/Journey';
-import { toast } from '../../components/ui';
-import { completeBooking, resetJourney, startJourney } from '../../lib/actions';
+import { report, toast } from '../../components/ui';
+import { demoJourney } from '../../lib/actions';
 import { nextBooking } from '../../lib/assistant';
 import { chime, ringBell, speak } from '../../lib/audio';
 import { formatNumber, useT, type Key } from '../../lib/i18n';
 import { TYPES, journey, parseKey, reportTime, waitNow } from '../../lib/sim';
-import { useDB, useNow, useSession } from '../../lib/store';
+import { useDB, useMeta, useNow, useSession } from '../../lib/store';
 
 const QUICK = [
   { to: '/pilgrim/queue', key: 'queue', Icon: Timer },
@@ -17,13 +17,13 @@ const QUICK = [
   { to: '/pilgrim/family', key: 'family', Icon: UsersRound },
   { to: '/pilgrim/plan', key: 'plan', Icon: Route },
 ] as const;
-const DEMO_SPEED = 90; // the demo queue runs 90 times faster than a real one
 const scriptOf = (text: string) => (/[\u0C00-\u0C7F]/.test(text) ? 'te' : /[\u0900-\u097F]/.test(text) ? 'hi' : 'en');
 
 export function Home() {
   const me = useSession()!;
   const { t, duration, time, day, hour } = useT();
   const settings = useDB((d) => d.settings);
+  const { demoMode } = useMeta();
   const announcements = useDB((d) => d.announcements);
   useDB((d) => d.bookings);
   const now = useNow(1000);
@@ -43,8 +43,8 @@ export function Home() {
       else chime(true);
     }
     last.current = j.stage;
-    if (j.stage === 6 && booking.journeySpeed && booking.journeySpeed > 1) {
-      const id = window.setTimeout(() => completeBooking(booking.id), 8000);
+    if (demoMode && j.stage === 6 && booking.journeySpeed && booking.journeySpeed > 1) {
+      const id = window.setTimeout(() => demoJourney(booking.id, 'complete').catch(() => {}), 8000);
       return () => window.clearTimeout(id);
     }
   }, [j?.stage]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -82,7 +82,10 @@ export function Home() {
                   <dt className="text-muted">{t(booking.type)}</dt>
                   <dd className="font-bold">{booking.code}</dd>
                 </div>
-                <p className="text-left font-semibold">{moving ? t('peopleAhead', { n: formatNumber(j.ahead) }) : t('reportBy', { t: time(reportTime(booking)) })}</p>
+                {/* a count of people ahead only exists in the demo's made-up crowd */}
+                {(!moving || settings.demoCrowd) && (
+                  <p className="text-left font-semibold">{moving ? t('peopleAhead', { n: formatNumber(j.ahead) }) : t('reportBy', { t: time(reportTime(booking)) })}</p>
+                )}
                 <p className="text-left font-semibold">{t('compartment', { n: booking.compartment })}</p>
                 {!moving && <p className="text-left text-muted">{t('waitAbout', { t: duration(j.total) })}</p>}
               </dl>
@@ -91,16 +94,17 @@ export function Home() {
                 <Ticket className="h-4 w-4" />
                 {t('showPass')}
               </Link>
-              {booking.status === 'booked' ? (
+              {demoMode && booking.status === 'booked' && (
                 <>
-                  <button type="button" className="btn-line mt-2 w-full" onClick={() => startJourney(booking.id, DEMO_SPEED)}>
+                  <button type="button" className="btn-line mt-2 w-full" onClick={() => demoJourney(booking.id, 'start').catch(report)}>
                     <Play className="h-4 w-4" />
                     {t('runDemo')}
                   </button>
                   <p className="mt-2 text-xs text-muted">{t('runDemoHint')}</p>
                 </>
-              ) : (
-                <button type="button" className="btn-quiet mt-2 w-full" onClick={() => resetJourney(booking.id)}>
+              )}
+              {demoMode && (booking.journeySpeed ?? 1) > 1 && booking.status === 'checkedIn' && (
+                <button type="button" className="btn-quiet mt-2 w-full" onClick={() => demoJourney(booking.id, 'reset').catch(report)}>
                   <RotateCcw className="h-4 w-4" />
                   {t('stopDemo')}
                 </button>

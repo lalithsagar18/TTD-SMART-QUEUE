@@ -4,7 +4,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AdminShell, PilgrimShell, StaffShell } from './layouts/Shell';
 import { Toasts } from './components/ui';
 import { Recover } from './components/Recover';
-import { usePrefs } from './lib/store';
+import { Diya } from './components/Art';
+import { useT } from './lib/i18n';
+import { useMeta, usePrefs } from './lib/store';
+import { refresh, startSync } from './lib/sync';
 import { Login } from './pages/Login';
 import { Home } from './pages/pilgrim/Home';
 import { Book } from './pages/pilgrim/Book';
@@ -28,8 +31,30 @@ const Pilgrims = load(() => import('./pages/admin/Records'), 'Pilgrims');
 const Reports = load(() => import('./pages/admin/Records'), 'Reports');
 import './index.css';
 
+/** Shown until the server has answered once. */
+function Waiting({ offline }: { offline: boolean }) {
+  const { t } = useT();
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+      <Diya className="h-16 w-20" />
+      {offline ? (
+        <>
+          <p className="text-lg font-semibold">{t('err_offline')}</p>
+          <button type="button" className="btn-gold" onClick={() => void refresh()}>
+            {t('tryAgain')}
+          </button>
+        </>
+      ) : (
+        <p className="text-muted">{t('opening')}</p>
+      )}
+    </main>
+  );
+}
+
 function App() {
   const { lang, theme, elder } = usePrefs();
+  const { ready, offline } = useMeta();
+  const { t } = useT();
   useEffect(() => {
     const root = document.documentElement;
     root.lang = lang;
@@ -37,6 +62,8 @@ function App() {
     root.dataset.elder = String(elder);
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'night' ? '#120F36' : '#ECEEFB');
   }, [lang, theme, elder]);
+
+  if (!ready) return <Waiting offline={offline} />;
 
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -77,9 +104,16 @@ function App() {
       </Suspense>
       </Recover>
       <Toasts />
+      {offline && (
+        <p role="status" className="fixed inset-x-0 bottom-0 z-[90] bg-kumkum px-4 py-2 text-center text-sm font-semibold text-white">
+          {t('offlineNote')}
+        </p>
+      )}
     </BrowserRouter>
   );
 }
+
+startSync();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

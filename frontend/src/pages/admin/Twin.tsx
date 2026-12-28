@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { PageHead, Toggle, toast } from '../../components/ui';
+import { PageHead, Toggle, reportEn, toast } from '../../components/ui';
 import { updateSettings } from '../../lib/actions';
 import { formatDuration, formatHour, formatNumber, translate } from '../../lib/i18n';
 import { TYPES, crowd, dateKey, liveStats, waitNow } from '../../lib/sim';
 import { useDB, useNow, usePrefs } from '../../lib/store';
-import type { Settings } from '../../lib/types';
+import type { Settings, Tunable } from '../../lib/types';
 import { axis, tooltip } from './Forecast';
 
 /** Queue length for the next 12 hours: arrivals in, darshan out, hour by hour. */
@@ -41,8 +41,10 @@ export function Twin() {
   const live = useDB((d) => d.settings);
   const { theme } = usePrefs();
   const now = useNow(10_000);
-  const [draft, setDraft] = useState<Settings>(live);
-  const change = (patch: Partial<Settings>) => setDraft((d) => ({ ...d, ...patch }));
+  // only what has been moved here; everything else follows the live queue
+  const [edits, setEdits] = useState<Partial<Tunable>>({});
+  const draft: Settings = { ...live, ...edits };
+  const change = (patch: Partial<Tunable>) => setEdits((e) => ({ ...e, ...patch }));
   const whatIfColour = theme === 'night' ? '#C9861A' : '#B26F00';
   const nowColour = theme === 'night' ? '#1E9BB5' : '#0080B0';
 
@@ -51,7 +53,7 @@ export function Twin() {
   const current = project(start, live, from);
   const whatIf = project(start, draft, from);
   const data = current.map((v, i) => ({ hour: i ? formatHour('en', (from.getHours() + i) % 24) : 'Now', current: v, whatIf: whatIf[i] }));
-  const dirty = JSON.stringify(draft) !== JSON.stringify(live);
+  const dirty = (Object.keys(edits) as (keyof Tunable)[]).some((key) => JSON.stringify(edits[key]) !== JSON.stringify(live[key]));
   const total = TYPES.reduce((a, t) => a + draft.shares[t], 0);
   // four round steps that clear the highest point of either line
   const peak = Math.max(1, ...current, ...whatIf);
@@ -79,13 +81,17 @@ export function Twin() {
               className="btn-gold flex-1"
               disabled={!dirty || total !== 100}
               onClick={() => {
-                updateSettings(draft);
-                toast('The live queue now uses these settings.');
+                updateSettings(edits)
+                  .then(() => {
+                    setEdits({});
+                    toast('The live queue now uses these settings.');
+                  })
+                  .catch(reportEn);
               }}
             >
               Apply to live queue
             </button>
-            <button type="button" className="btn-line" disabled={!dirty} onClick={() => setDraft(live)}>
+            <button type="button" className="btn-line" disabled={!dirty} onClick={() => setEdits({})}>
               Undo
             </button>
           </div>

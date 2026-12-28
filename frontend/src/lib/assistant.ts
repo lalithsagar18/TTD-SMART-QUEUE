@@ -134,25 +134,29 @@ export function nextBooking(owner: string) {
 }
 
 /** Voice and typed commands for the control room, in English. */
-function askAdmin(text: string): Reply {
+async function askAdmin(text: string): Promise<Reply> {
   const s = db.get().settings;
   const stats = liveStats(Date.now(), s);
   const wait = (patch = s) => formatDuration('en', waitNow('ssd', Date.now(), patch));
 
   const cast = text.match(/^(?:broadcast|announce)\b[:,]?\s*(.+)$/i);
   if (cast) {
-    broadcast(cast[1]);
+    if (cast[1].length > 160) return { text: 'Keep an announcement under 160 characters.' };
+    await broadcast(cast[1]);
     return { text: `Announcement sent to pilgrims: ${cast[1]}` };
   }
   const gate = text.match(/\b(open|close)\b.*\bgate/i);
   if (gate) {
-    const gatesOpen = Math.min(6, Math.max(1, s.gatesOpen + (gate[1].toLowerCase() === 'open' ? 1 : -1)));
-    updateSettings({ gatesOpen });
+    const open = gate[1].toLowerCase() === 'open';
+    // "open 4 gates" and "open gate 4" say how many should be open; otherwise it is one more or one fewer
+    const named = open ? text.match(/\b([1-6])\s+gates\b|\bgate\s+([1-6])\b/i) : null;
+    const gatesOpen = Math.min(6, Math.max(1, named ? Number(named[1] ?? named[2]) : s.gatesOpen + (open ? 1 : -1)));
+    await updateSettings({ gatesOpen });
     return { text: `${gatesOpen} gates are open now. Sarva Darshan wait is about ${wait({ ...s, gatesOpen })}.` };
   }
   if (/festival/i.test(text)) {
     const festival = !/\b(off|stop|end|disable)\b/i.test(text);
-    updateSettings({ festival });
+    await updateSettings({ festival });
     return { text: `Festival mode is ${festival ? 'on' : 'off'}. Sarva Darshan wait is about ${wait({ ...s, festival })}.` };
   }
   const pages: [RegExp, string, string][] = [
@@ -167,12 +171,15 @@ function askAdmin(text: string): Reply {
   const page = pages.find(([re]) => re.test(text));
   if (page) return { text: page[2], go: page[1] };
   if (/how many|crowd|wait|status|queue|pilgrim/i.test(text)) {
-    return { text: `${formatNumber(stats.inQueue)} pilgrims are in the queue and about ${formatNumber(stats.perHour)} an hour reach darshan. Sarva Darshan wait is ${wait()}.` };
+    const flow = s.demoCrowd
+      ? `${formatNumber(stats.inQueue)} pilgrims are in the queue and about ${formatNumber(stats.perHour)} an hour reach darshan.`
+      : `${formatNumber(stats.inQueue)} pilgrims are counted inside and ${formatNumber(stats.perHour)} were admitted in the last hour.`;
+    return { text: `${flow} Sarva Darshan wait is ${wait()}.` };
   }
   return { text: 'Try "how many pilgrims", "open one more gate", "festival mode on" or "broadcast Water is available at every gate".' };
 }
 
-export function ask(raw: string): Reply {
+export async function ask(raw: string): Promise<Reply> {
   const lang = prefs.get().lang;
   const text = raw.trim();
   const me = session.get();

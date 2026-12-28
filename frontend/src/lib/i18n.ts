@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { ApiError } from './api';
 import { usePrefs } from './store';
 import type { Lang } from './types';
 
@@ -35,7 +36,14 @@ const S = {
   tryDemo: ['Enter as demo pilgrim', 'డెమో భక్తుడిగా ప్రవేశించండి', 'डेमो श्रद्धालु बनकर प्रवेश करें'],
   yourName: ['Your name, since you are new here', 'మీ పేరు (మీరు కొత్తవారు కాబట్టి)', 'आपका नाम (आप नए हैं)'],
   badMobile: ['Enter a 10-digit mobile number.', '10 అంకెల మొబైల్ సంఖ్య నమోదు చేయండి.', '10 अंकों का मोबाइल नंबर डालें।'],
-  wrongOtp: ['That OTP does not match. Use the demo OTP shown above.', 'OTP సరిపోలలేదు. పైన చూపిన డెమో OTP వాడండి.', 'OTP मेल नहीं खाता। ऊपर दिखाया डेमो OTP डालें।'],
+  wrongOtp: ['That OTP does not match. Check it and try again.', 'OTP సరిపోలలేదు. సరిచూసి మళ్లీ ప్రయత్నించండి.', 'OTP मेल नहीं खाता। जाँचकर फिर कोशिश करें।'],
+  needName: ['Enter your name to finish.', 'పూర్తి చేయడానికి మీ పేరు నమోదు చేయండి.', 'पूरा करने के लिए अपना नाम भरें।'],
+  password: ['Password', 'పాస్‌వర్డ్', 'पासवर्ड'],
+  signIn: ['Sign in', 'సైన్ ఇన్', 'साइन इन'],
+  opening: ['Opening the doors', 'తలుపులు తెరుచుకుంటున్నాయి', 'द्वार खुल रहे हैं'],
+  tryAgain: ['Try again', 'మళ్లీ ప్రయత్నించండి', 'फिर कोशिश करें'],
+  offlineNote: ['Connection lost. Showing the last information received.', 'కనెక్షన్ తెగింది. చివరిగా అందిన సమాచారం చూపిస్తున్నాం.', 'कनेक्शन टूट गया है। आख़िरी मिली जानकारी दिखाई जा रही है।'],
+  crowdNote: ['Queue figures include a made-up demo crowd.', 'క్యూ సంఖ్యలలో డెమో కోసం కల్పిత జనం కూడా ఉన్నారు.', 'कतार के आँकड़ों में डेमो के लिए काल्पनिक भीड़ शामिल है।'],
   staffId: ['Staff ID', 'సిబ్బంది ID', 'कर्मचारी आईडी'],
   useDemoStaff: ['Enter with the demo account', 'డెమో ఖాతాతో ప్రవేశించండి', 'डेमो खाते से प्रवेश करें'],
   ringBell: ['Ring the bell', 'గంట కొట్టండి', 'घंटी बजाएँ'],
@@ -121,6 +129,7 @@ const S = {
   checkedIn_s: ['In the queue', 'క్యూలో ఉన్నారు', 'कतार में'],
   completed_s: ['Darshan done', 'దర్శనం పూర్తి', 'दर्शन पूर्ण'],
   cancelled_s: ['Cancelled', 'రద్దు అయింది', 'रद्द'],
+  expired_s: ['Expired', 'గడువు ముగిసింది', 'समय समाप्त'],
   noPasses: ['No passes yet.', 'ఇంకా పాస్‌లు లేవు.', 'अभी कोई पास नहीं।'],
   pilgrimsCount: ['Pilgrims: {n}', 'భక్తులు: {n}', 'श्रद्धालु: {n}'],
 
@@ -221,6 +230,25 @@ const S = {
   micBlocked: ['The microphone is blocked. Allow it in the browser, or type below.', 'మైక్రోఫోన్ నిరోధించబడింది. అనుమతించండి లేదా టైప్ చేయండి.', 'माइक्रोफ़ोन बंद है। अनुमति दें या टाइप करें।'],
   voiceNetwork: ['The speech service cannot be reached from this browser. Type below instead.', 'ఈ బ్రౌజర్‌లో స్పీచ్ సేవ అందుబాటులో లేదు. కింద టైప్ చేయండి.', 'इस ब्राउज़र से स्पीच सेवा नहीं मिल रही। नीचे टाइप करें।'],
   noSpeech: ['I did not hear anything. Tap and try again.', 'ఏమీ వినిపించలేదు. మళ్లీ ప్రయత్నించండి.', 'कुछ सुनाई नहीं दिया। फिर से कोशिश करें।'],
+
+  // what the server can refuse, by its error code
+  err_offline: ['The server cannot be reached. Check your connection.', 'సర్వర్ అందుబాటులో లేదు. మీ కనెక్షన్ చూడండి.', 'सर्वर तक पहुँच नहीं हो पा रही। अपना कनेक्शन जाँचें।'],
+  err_server: ['Something went wrong. Try again.', 'ఏదో పొరపాటు జరిగింది. మళ్లీ ప్రయత్నించండి.', 'कुछ गड़बड़ हो गई। फिर कोशिश करें।'],
+  err_invalid: ['Check what you typed and try again.', 'మీరు నమోదు చేసినవి సరిచూసి మళ్లీ ప్రయత్నించండి.', 'आपने जो भरा है उसे जाँचकर फिर कोशिश करें।'],
+  err_try_again: ['That did not go through. Try again.', 'అది పూర్తి కాలేదు. మళ్లీ ప్రయత్నించండి.', 'वह पूरा नहीं हुआ। फिर कोशिश करें।'],
+  err_signed_out: ['Your sign-in has ended. Sign in again.', 'మీ సైన్-ఇన్ ముగిసింది. మళ్లీ సైన్ ఇన్ చేయండి.', 'आपका साइन-इन खत्म हो गया। फिर से साइन इन करें।'],
+  err_too_many: ['Too many tries. Wait a few minutes.', 'చాలా ప్రయత్నాలు అయ్యాయి. కొన్ని నిమిషాలు ఆగండి.', 'बहुत सारी कोशिशें हो गईं। कुछ मिनट रुकें।'],
+  err_otp_expired: ['That OTP has expired. Go back and send a new one.', 'OTP గడువు ముగిసింది. కొత్తది పంపండి.', 'OTP की समय सीमा खत्म हो गई। नया भेजें।'],
+  err_otp_tries: ['Too many wrong tries. Ask for a new OTP.', 'చాలాసార్లు తప్పుగా ప్రయత్నించారు. కొత్త OTP పంపండి.', 'बहुत बार गलत कोशिश हुई। नया OTP भेजें।'],
+  err_wrong_otp: ['That OTP does not match. Check it and try again.', 'OTP సరిపోలలేదు. సరిచూసి మళ్లీ ప్రయత్నించండి.', 'OTP मेल नहीं खाता। जाँचकर फिर कोशिश करें।'],
+  err_no_sms: ['SMS is not set up on this server, so no code can be sent.', 'ఈ సర్వర్‌లో SMS సెటప్ లేదు, కాబట్టి OTP పంపలేము.', 'इस सर्वर पर SMS चालू नहीं है, इसलिए OTP नहीं भेजा जा सकता।'],
+  err_bad_login: ['That ID and password do not match.', 'ID, పాస్‌వర్డ్ సరిపోలలేదు.', 'आईडी और पासवर्ड मेल नहीं खाते।'],
+  err_slot_full: ['That time is full. Pick another time.', 'ఆ సమయం నిండిపోయింది. వేరే సమయం ఎంచుకోండి.', 'वह समय भर चुका है। दूसरा समय चुनें।'],
+  err_day_taken: ['You already have a pass for this day. Cancel it before booking again.', 'ఈ రోజుకు మీకు ఇప్పటికే పాస్ ఉంది. మళ్లీ బుక్ చేసే ముందు దాన్ని రద్దు చేయండి.', 'इस दिन के लिए आपके पास पहले से पास है। दोबारा बुक करने से पहले उसे रद्द करें।'],
+  err_past_slot: ['That time has passed. Pick a later time.', 'ఆ సమయం గడిచిపోయింది. తర్వాతి సమయం ఎంచుకోండి.', 'वह समय बीत चुका है। बाद का समय चुनें।'],
+  err_date_range: ['Booking is not open for that day yet.', 'ఆ రోజుకు బుకింగ్ ఇంకా తెరవలేదు.', 'उस दिन की बुकिंग अभी खुली नहीं है।'],
+  err_not_cancellable: ['This pass can no longer be cancelled.', 'ఈ పాస్‌ను ఇక రద్దు చేయలేరు.', 'यह पास अब रद्द नहीं हो सकता।'],
+  err_family_full: ['You cannot add more family members.', 'ఇంకా కుటుంబ సభ్యులను చేర్చలేరు.', 'और सदस्य नहीं जोड़े जा सकते।'],
 } satisfies Record<string, [string, string, string]>;
 
 export type Key = keyof typeof S;
@@ -231,6 +259,14 @@ export function translate(lang: Lang, key: Key, vars?: Record<string, string | n
   let text: string = S[key][INDEX[lang]];
   if (vars) for (const [k, v] of Object.entries(vars)) text = text.replace(`{${k}}`, String(v));
   return text;
+}
+
+/** A refused or failed action, in words the person can read. */
+export function errorText(lang: Lang, error: unknown) {
+  const code = error instanceof ApiError ? error.code : 'server';
+  const key = `err_${code}` as Key;
+  if (key in S) return translate(lang, key);
+  return lang === 'en' && error instanceof ApiError ? error.message : translate(lang, 'err_server');
 }
 
 export function formatDuration(lang: Lang, minutes: number) {
