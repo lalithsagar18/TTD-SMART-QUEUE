@@ -1,0 +1,243 @@
+import { useState } from 'react';
+import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
+import {
+  Activity,
+  AlarmClock,
+  Boxes,
+  CalendarPlus,
+  BarChart3,
+  History,
+  Home,
+  LogOut,
+  Map as MapIcon,
+  Menu,
+  QrCode,
+  Route,
+  ScanLine,
+  Settings,
+  Siren,
+  Ticket,
+  Timer,
+  TrendingUp,
+  Users,
+  UsersRound,
+} from 'lucide-react';
+import { Namam } from '../components/Art';
+import { Companion, SosDialog } from '../components/Companion';
+import { LangSelect, ThemeButton, setSOS } from '../components/ui';
+import { signOut } from '../lib/actions';
+import { useT, type Key } from '../lib/i18n';
+import { useDB, useSession } from '../lib/store';
+import type { Role } from '../lib/types';
+
+function useGuard(role: Role) {
+  const session = useSession();
+  return session?.role === role ? session : null;
+}
+
+function SignOut({ label }: { label: string }) {
+  return (
+    <button type="button" className="btn-quiet !min-h-[2.5rem] !px-3" onClick={signOut} title={label} aria-label={label}>
+      <LogOut className="h-4 w-4" />
+    </button>
+  );
+}
+
+const PILGRIM_NAV: { to: string; key: Key; Icon: typeof Home }[] = [
+  { to: '/pilgrim', key: 'home', Icon: Home },
+  { to: '/pilgrim/book', key: 'book', Icon: CalendarPlus },
+  { to: '/pilgrim/queue', key: 'queue', Icon: Timer },
+  { to: '/pilgrim/map', key: 'map', Icon: MapIcon },
+  { to: '/pilgrim/passes', key: 'passes', Icon: Ticket },
+  { to: '/pilgrim/family', key: 'family', Icon: UsersRound },
+  { to: '/pilgrim/plan', key: 'plan', Icon: Route },
+  { to: '/pilgrim/settings', key: 'settings', Icon: Settings },
+];
+
+export function PilgrimShell() {
+  const session = useGuard('pilgrim');
+  const { t } = useT();
+  const [more, setMore] = useState(false);
+  const { pathname } = useLocation();
+  if (!session) return <Navigate to="/login" replace />;
+
+  return (
+    <div className="min-h-screen pb-24 lg:pb-8">
+      <header className="sticky top-0 z-30 border-b border-line/60 bg-bg/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
+          <Link to="/pilgrim" className="flex items-center gap-2.5">
+            <Namam />
+            <span className="hidden font-display text-lg sm:inline">{t('appName')}</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn !min-h-[2.5rem] bg-kumkum !px-3.5 text-white hover:brightness-110" onClick={() => setSOS(true)}>
+              <Siren className="h-4 w-4" />
+              <span className="hidden sm:inline">{t('sos')}</span>
+              <span className="sm:hidden">SOS</span>
+            </button>
+            <LangSelect className="!px-2" />
+            <ThemeButton />
+            <SignOut label={t('signOut')} />
+          </div>
+        </div>
+        <nav className="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-3 pb-2 lg:flex" aria-label="Main">
+          {PILGRIM_NAV.map(({ to, key, Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/pilgrim'}
+              className={({ isActive }) =>
+                `flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold transition ${isActive ? 'bg-raised text-gold' : 'text-muted hover:text-ink'}`
+              }
+            >
+              <Icon className="h-4 w-4" />
+              {t(key)}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+
+      <main key={pathname} className="rise mx-auto max-w-6xl px-4 py-6">
+        <Outlet />
+      </main>
+      <footer className="mx-auto max-w-6xl px-4 pb-6 text-sm text-muted">{t('notOfficial')}</footer>
+
+      {more && (
+        <div className="fixed inset-x-3 bottom-[4.75rem] z-40 grid grid-cols-2 gap-2 rounded-2xl border border-line bg-surface p-3 shadow-2xl lg:hidden">
+          {PILGRIM_NAV.slice(4).map(({ to, key, Icon }) => (
+            <NavLink key={to} to={to} onClick={() => setMore(false)} className="flex items-center gap-2 rounded-xl bg-raised px-3 py-3 text-sm font-semibold">
+              <Icon className="h-4 w-4 text-gold" />
+              {t(key)}
+            </NavLink>
+          ))}
+        </div>
+      )}
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface lg:hidden" aria-label="Main">
+        {PILGRIM_NAV.slice(0, 4).map(({ to, key, Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/pilgrim'}
+            onClick={() => setMore(false)}
+            className={({ isActive }) => `flex min-h-[4.25rem] flex-col items-center justify-center gap-1 px-1 text-center text-[0.7rem] font-semibold leading-tight ${isActive ? 'text-gold' : 'text-muted'}`}
+          >
+            <Icon className="h-5 w-5" />
+            {t(key)}
+          </NavLink>
+        ))}
+        <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[0.7rem] font-semibold text-muted">
+          <Menu className="h-5 w-5" />
+          {t('more')}
+        </button>
+      </nav>
+
+      <Companion raised />
+      <SosDialog />
+    </div>
+  );
+}
+
+const STAFF_NAV = [
+  { to: '/staff', label: 'Gate', Icon: ScanLine },
+  { to: '/staff/history', label: 'Scan history', Icon: History },
+];
+
+export function StaffShell() {
+  const session = useGuard('staff');
+  if (!session) return <Navigate to="/login" replace />;
+  return (
+    <div className="min-h-screen">
+      <header className="border-b border-line/60">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <Namam />
+            <div>
+              <p className="font-display text-lg leading-tight">Gate seva</p>
+              <p className="text-xs text-muted">
+                {session.name}, {session.id}
+              </p>
+            </div>
+          </div>
+          <nav className="flex gap-1">
+            {STAFF_NAV.map(({ to, label, Icon }) => (
+              <NavLink key={to} to={to} end className={({ isActive }) => `flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${isActive ? 'bg-raised text-gold' : 'text-muted'}`}>
+                <Icon className="h-4 w-4" />
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="flex gap-2">
+            <ThemeButton />
+            <SignOut label="Sign out" />
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-4xl px-4 py-6">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+const ADMIN_NAV = [
+  { to: '/admin', label: 'Command centre', Icon: Activity },
+  { to: '/admin/forecast', label: 'Forecast', Icon: TrendingUp },
+  { to: '/admin/twin', label: 'Digital twin', Icon: Boxes },
+  { to: '/admin/alerts', label: 'Alerts', Icon: AlarmClock },
+  { to: '/admin/pilgrims', label: 'Pilgrims', Icon: QrCode },
+  { to: '/admin/team', label: 'Team', Icon: Users },
+  { to: '/admin/reports', label: 'Reports', Icon: BarChart3 },
+  { to: '/admin/settings', label: 'Settings', Icon: Settings },
+];
+
+export function AdminShell() {
+  const session = useGuard('admin');
+  const open = useDB((d) => d.alerts).filter((a) => a.status === 'open').length;
+  const { pathname } = useLocation();
+  if (!session) return <Navigate to="/login" replace />;
+
+  return (
+    <div className="min-h-screen lg:grid lg:grid-cols-[15rem_1fr]">
+      <aside className="border-b border-line/60 bg-surface/60 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
+        <div className="flex items-center justify-between gap-3 px-4 py-4">
+          <div className="flex items-center gap-3">
+            <Namam />
+            <div>
+              <p className="font-display leading-tight">Control room</p>
+              <p className="text-xs text-muted">{session.id}</p>
+            </div>
+          </div>
+          <div className="flex gap-1 lg:hidden">
+            <ThemeButton />
+            <SignOut label="Sign out" />
+          </div>
+        </div>
+        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 lg:flex-col lg:overflow-visible" aria-label="Control room">
+          {ADMIN_NAV.map(({ to, label, Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/admin'}
+              className={({ isActive }) =>
+                `flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-semibold transition ${isActive ? 'bg-goldfill text-ongold' : 'text-muted hover:bg-raised hover:text-ink'}`
+              }
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+              {to === '/admin/alerts' && open > 0 && <span className="ml-auto rounded-full bg-kumkum px-2 text-xs font-bold text-white">{open}</span>}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto hidden items-center justify-between gap-2 p-3 lg:flex">
+          <ThemeButton />
+          <SignOut label="Sign out" />
+        </div>
+      </aside>
+      <main key={pathname} className="rise min-w-0 px-4 py-6 lg:pl-8 lg:pr-24">
+        <Outlet />
+        <p className="mt-10 text-sm text-muted">Concept demo with made-up data. Not an official TTD system.</p>
+      </main>
+      <Companion />
+    </div>
+  );
+}

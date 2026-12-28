@@ -1,23 +1,29 @@
 /** @type {import('tailwindcss').Config} */
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        temple: {
-          saffron: '#d95a00',      // Deep temple orange
-          gold: '#b8860b',         // Dark goldenrod accent
-          goldLight: '#ffd700',    // Bright gold highlights
-          blue: '#111e38',         // Deep devotional background blue
-          blueLight: '#1d2f54',    // Lighter shade of navy
-          cream: '#faf6e8',        // Warm sacred background cream
-          creamLight: '#fdfbf7',   // Ultra-light serene cream
-        }
-      }
+        bg: token('bg'),
+        surface: token('surface'),
+        raised: token('raised'),
+        ink: token('ink'),
+        muted: token('muted'),
+        line: token('line'),
+        gold: token('gold'),
+        goldfill: token('gold-fill'),
+        ongold: token('on-gold'),
+        kumkum: token('red'),
+        tulasi: token('green'),
+        peacock: token('teal'),
+      },
+      fontFamily: {
+        ui: ['"Anek Latin"', '"Anek Telugu"', '"Anek Devanagari"', 'system-ui', 'sans-serif'],
+        display: ['"Rozha One"', '"Anek Telugu"', '"Anek Devanagari"', 'Georgia', 'serif'],
+      },
     },
   },
   plugins: [],
-}
+};

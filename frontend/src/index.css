@@ -2,71 +2,178 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Ekanta: the last seva of the night. Suprabhatam: the dawn wake-up seva. */
+:root,
+[data-theme='night'] {
+  --bg: 18 15 54;
+  --surface: 29 24 80;
+  --raised: 40 33 104;
+  --ink: 255 246 230;
+  --muted: 186 179 228;
+  --line: 72 64 146;
+  --gold: 244 185 66;
+  --gold-fill: 244 185 66;
+  --on-gold: 38 22 4;
+  --red: 255 96 118;
+  --green: 66 214 154;
+  --teal: 84 200 218;
+  color-scheme: dark;
+}
+
+[data-theme='day'] {
+  --bg: 236 238 251;
+  --surface: 255 255 255;
+  --raised: 245 243 255;
+  --ink: 27 22 74;
+  --muted: 82 76 128;
+  --line: 213 210 240;
+  --gold: 141 86 5;
+  --gold-fill: 244 185 66;
+  --on-gold: 38 22 4;
+  --red: 185 26 60;
+  --green: 12 118 78;
+  --teal: 12 108 124;
+  color-scheme: light;
+}
+
+/* Elder mode: everything is rem-based, so one root size scales the whole app. */
+html[data-elder='true'] {
+  font-size: 118.75%;
+}
+html[data-elder='true'][data-theme='night'] {
+  --muted: 222 218 250;
+  --line: 124 115 204;
+}
+html[data-elder='true'][data-theme='day'] {
+  --muted: 45 40 92;
+  --line: 160 154 212;
+}
+
 @layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
   body {
-    @apply font-sans bg-gray-50 text-gray-900 transition-colors duration-200;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    @apply bg-bg text-ink font-ui antialiased;
+    overflow-x: hidden;
   }
-  
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Outfit', sans-serif;
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid rgb(var(--gold-fill));
+    outline-offset: 3px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
   }
 }
 
-/* Custom Scrollbar for responsive tables */
-.custom-scrollbar::-webkit-scrollbar {
-  height: 6px;
-  width: 6px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  @apply bg-gray-100 rounded;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  @apply bg-gray-300 rounded hover:bg-gray-400;
-}
-
-/* Senior Citizen Accessibility Classes */
-.large-text-mode {
-  font-size: 1.15rem;
-}
-.large-text-mode h1 {
-  font-size: 2.25rem !important;
-}
-.large-text-mode h2 {
-  font-size: 1.75rem !important;
-}
-.large-text-mode h3 {
-  font-size: 1.5rem !important;
-}
-.large-text-mode button, 
-.large-text-mode a,
-.large-text-mode select,
-.large-text-mode input {
-  padding-top: 0.75rem !important;
-  padding-bottom: 0.75rem !important;
-  font-size: 1.15rem !important;
-}
-
-/* Glassmorphism premium classes */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+@layer components {
+  .btn {
+    @apply inline-flex min-h-[2.75rem] items-center justify-center gap-2 rounded-full px-5 text-[0.95rem] font-semibold transition disabled:opacity-50;
+  }
+  .btn-gold {
+    @apply btn bg-goldfill text-ongold hover:brightness-110 active:translate-y-px;
+    box-shadow: 0 0 0 1px rgb(255 230 160 / 0.5) inset, 0 10px 30px -12px rgb(var(--gold-fill) / 0.75);
+  }
+  .btn-line {
+    @apply btn border border-line text-ink hover:border-gold hover:text-gold;
+  }
+  .btn-quiet {
+    @apply btn text-muted hover:bg-raised hover:text-ink;
+  }
+  .panel {
+    @apply rounded-2xl border border-line/70 bg-surface;
+  }
+  .arch {
+    border-radius: clamp(3.5rem, 18vw, 7rem) clamp(3.5rem, 18vw, 7rem) 1.25rem 1.25rem;
+  }
+  .field {
+    @apply min-h-[3rem] w-full rounded-xl border border-line bg-bg/60 px-4 text-ink placeholder:text-muted/60 focus:border-gold;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-muted;
+  }
+  .title {
+    @apply font-display text-3xl leading-tight sm:text-4xl;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm;
+  }
 }
 
-.glass-panel-dark {
-  background: rgba(17, 30, 56, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+/* Carved golden door leaf */
+.door-gold {
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgb(255 236 170 / 0.75), transparent 60%),
+    linear-gradient(100deg, #8a5a12 0%, #d79a2b 22%, #f7cf6b 40%, #c4861f 62%, #f0bd52 80%, #8a5a12 100%);
 }
 
-/* Micro-animations */
-@keyframes pulse-ring {
-  0% { transform: scale(0.95); opacity: 0.8; }
-  50% { transform: scale(1.05); opacity: 0.4; }
-  100% { transform: scale(0.95); opacity: 0.8; }
+@keyframes flicker {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  35% { opacity: 0.72; transform: scale(0.88); }
+  65% { opacity: 0.93; transform: scale(1.08); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@keyframes swing {
+  0% { transform: rotate(0); }
+  15% { transform: rotate(16deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-5deg); }
+  75% { transform: rotate(3deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes petal {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translate3d(var(--drift, 40px), 105vh, 0) rotate(560deg); opacity: 0.85; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ring-out {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes sheen {
+  from { transform: translateX(-120%) skewX(-18deg); }
+  to { transform: translateX(320%) skewX(-18deg); }
+}
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
 }
 
-.pulse-glow {
-  animation: pulse-ring 2s infinite ease-in-out;
+.flame { animation: flicker 1.8s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.swing { animation: swing 2.2s ease-out; transform-origin: top center; }
+.rise { animation: rise 0.45s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0; }
 }

@@ -1,216 +1,274 @@
-import React, { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { useTranslation } from '../context/LanguageContext';
-import { useNavigate, Link } from 'react-router-dom';
-import { Languages, ShieldAlert, Phone, Mail, Lock } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { Bell, Gopuram, Hills, Namam } from '../components/Art';
+import { LangSelect, Segmented, ThemeButton } from '../components/ui';
+import { DEMO_ADMIN, DEMO_OTP, DEMO_STAFF, findUser, signInDemo, signInPilgrim } from '../lib/actions';
+import { chime, ringBell } from '../lib/audio';
+import { useT } from '../lib/i18n';
+import { waitNow } from '../lib/sim';
+import { useDB, useNow, useSession } from '../lib/store';
+import type { Role } from '../lib/types';
 
-export const Login: React.FC = () => {
-  const { loginMobile, loginEmail } = useAuth();
-  const { t, language, setLanguage } = useTranslation();
+const HOME: Record<Role, string> = { pilgrim: '/pilgrim', staff: '/staff', admin: '/admin' };
+
+export function Login() {
+  const { t, duration } = useT();
   const navigate = useNavigate();
+  const session = useSession();
+  const settings = useDB((d) => d.settings);
+  const now = useNow(5000);
 
-  const [loginMethod, setLoginMethod] = useState<'mobile' | 'email'>('mobile');
+  const [role, setRole] = useState<Role>('pilgrim');
   const [mobile, setMobile] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [opening, setOpening] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  if (session && !opening) return <Navigate to={HOME[session.role]} replace />;
+  const isNew = sent && !findUser(mobile);
+
+  /** Ring, open the doors, then step through. */
+  const enter = (to: Role, signIn: () => void) => {
+    setOpening(true);
+    ringBell();
+    window.setTimeout(() => chime(true), 600);
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.setTimeout(
+      () => {
+        signIn();
+        navigate(HOME[to], { replace: true });
+      },
+      calm ? 200 : 2100,
+    );
+  };
+
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setLoading(true);
-
-    try {
-      if (loginMethod === 'mobile') {
-        if (!mobile) throw new Error('Mobile number is required');
-        await loginMobile(mobile, password);
-      } else {
-        if (!email) throw new Error('Email address is required');
-        await loginEmail(email, password);
-      }
-      
-      // On success, navigate depending on role
-      // We read the localstorage or wait for state. Since we fetch profile during login, let's redirect based on role
-      // Let's decode or read the profile after brief timeout to let state update
-      setTimeout(() => {
-        const token = localStorage.getItem('ttd_access_token');
-        if (token) {
-          // Parse JWT locally to get role for instant redirect
-          try {
-            const base64Url = token.split('.')[1];
-            const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-            const jsonPayload = decodeURIComponent(window.atob(base64).split('').map(c => {
-              return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-            }).join(''));
-            const payload = JSON.parse(jsonPayload);
-            
-            if (payload.role === 'ADMIN') {
-              navigate('/admin');
-            } else if (payload.role === 'STAFF') {
-              navigate('/staff');
-            } else {
-              navigate('/devotee');
-            }
-          } catch (jwtErr) {
-            navigate('/devotee');
-          }
-        }
-      }, 500);
-
-    } catch (err: any) {
-      setError(err.message || 'Authentication failed');
-      setLoading(false);
+    setError('');
+    if (!sent) {
+      if (!/^\d{10}$/.test(mobile)) return setError(t('badMobile'));
+      setSent(true);
+      return;
     }
+    if (otp !== DEMO_OTP) return setError(t('wrongOtp'));
+    enter('pilgrim', () => signInPilgrim(mobile, name));
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-tr from-[#faf6e8] via-white to-[#faf6e8] flex flex-col items-center justify-center p-4 relative overflow-hidden">
-      {/* Sacred Ambient Background Blurs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full bg-orange-100/40 filter blur-[100px] pointer-events-none animate-pulse"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-[60vw] h-[60vw] rounded-full bg-amber-100/30 filter blur-[120px] pointer-events-none animate-pulse" style={{ animationDuration: '6s' }}></div>
-
-      {/* Language Switcher */}
-      <div className="absolute top-4 right-4 flex items-center gap-2 bg-white/90 backdrop-blur px-4 py-2 rounded-full shadow-sm border border-orange-100/80 z-50 hover:shadow-md transition-all">
-        <Languages className="w-4 h-4 text-temple-saffron animate-spin-slow" />
-        <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value as 'en' | 'te')}
-          className="bg-transparent text-xs font-semibold focus:outline-none cursor-pointer text-gray-700"
-        >
-          <option value="en">English (EN)</option>
-          <option value="te">తెలుగు (TE)</option>
-        </select>
-      </div>
-
-      <div className="w-full max-w-md bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl shadow-orange-950/5 border border-orange-100/60 overflow-hidden z-10 transition-all duration-300 hover:shadow-orange-900/10">
-        {/* Sacred Header Banner with Gopuram Silhouette */}
-        <div className="bg-[#111e38] text-white px-6 py-8 text-center relative overflow-hidden flex flex-col items-center">
-          <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-temple-saffron via-yellow-400 to-temple-saffron"></div>
-          
-          {/* Temple Gopuram SVG Emblem */}
-          <div className="w-16 h-16 mb-3 opacity-90 filter drop-shadow-[0_2px_8px_rgba(245,158,11,0.4)]">
-            <svg viewBox="0 0 100 100" className="w-full h-full stroke-amber-400 fill-amber-400/10 stroke-[2]">
-              <path d="M50 5 L75 40 L65 40 L65 75 L35 75 L35 40 L25 40 Z" />
-              <rect x="42" y="55" width="16" height="20" rx="2" />
-              <line x1="30" y1="50" x2="70" y2="50" />
-              <line x1="32" y1="62" x2="68" y2="62" />
-              <circle cx="50" cy="22" r="4" className="fill-amber-400 animate-pulse" />
-            </svg>
+    <main className="relative min-h-screen overflow-hidden">
+      <Hills />
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-4 sm:px-8">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <Namam />
+            <span className="truncate font-display text-base sm:text-xl">{t('appName')}</span>
           </div>
-
-          <h2 className="text-xl sm:text-2xl font-black tracking-wide text-amber-400 uppercase font-serif">
-            {t('app_title')}
-          </h2>
-          <p className="text-[10px] text-orange-200 mt-1 uppercase tracking-widest font-black">
-            Tirumala Tirupati Devasthanams
-          </p>
-        </div>
-
-        <div className="p-6 sm:p-8">
-          {error && (
-            <div className="mb-5 flex items-start gap-2 bg-red-50 text-red-800 p-4 rounded-2xl border border-red-200 text-xs shadow-sm">
-              <ShieldAlert className="w-5 h-5 shrink-0 text-red-600" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Login Mode Toggle */}
-          <div className="flex bg-gray-100/80 rounded-xl p-1.5 mb-6 border border-gray-200/50">
-            <button
-              type="button"
-              onClick={() => { setLoginMethod('mobile'); setError(null); }}
-              className={`flex-1 flex justify-center items-center gap-2 py-2.5 text-xs font-extrabold rounded-lg transition-all ${
-                loginMethod === 'mobile' ? 'bg-white shadow-md text-temple-saffron' : 'text-gray-500 hover:text-gray-800'
-              }`}
-            >
-              <Phone className="w-4 h-4" />
-              Mobile Login
-            </button>
-            <button
-              type="button"
-              onClick={() => { setLoginMethod('email'); setError(null); }}
-              className={`flex-1 flex justify-center items-center gap-2 py-2.5 text-xs font-extrabold rounded-lg transition-all ${
-                loginMethod === 'email' ? 'bg-white shadow-md text-temple-saffron' : 'text-gray-500 hover:text-gray-800'
-              }`}
-            >
-              <Mail className="w-4 h-4" />
-              Email Login
-            </button>
+          <div className="flex gap-2">
+            <LangSelect />
+            <ThemeButton />
           </div>
+        </header>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {loginMethod === 'mobile' ? (
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
-                  Registered Mobile Number
-                </label>
-                <div className="relative">
-                  <Phone className="absolute left-3.5 top-3.5 w-4 h-4 text-gray-400" />
-                  <input
-                    type="tel"
-                    placeholder="e.g. 9000000001"
-                    value={mobile}
-                    onChange={(e) => setMobile(e.target.value)}
-                    required
-                    className="w-full bg-gray-50 border border-gray-200/80 rounded-xl py-3 pl-10 pr-4 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-temple-saffron/20 focus:border-temple-saffron focus:bg-white transition-all shadow-inner"
-                  />
+        <div className="grid flex-1 items-center gap-5 py-4 lg:grid-cols-[1.15fr_1fr] lg:gap-12">
+          <section className="text-center">
+            <h1 className="font-display text-[clamp(1.9rem,3.6vw,3.1rem)] leading-[1.12] drop-shadow-[0_4px_18px_rgb(0_0_0/0.45)]">{t('tagline')}</h1>
+            <Doorway open={opening} />
+          </section>
+
+          <section className="arch mx-auto w-full max-w-md border border-gold/40 bg-surface/90 px-5 pb-6 pt-8 shadow-2xl backdrop-blur-md sm:px-8 sm:pt-12">
+            <h2 className="mx-auto max-w-[17rem] text-center font-display text-2xl leading-snug">{t('loginTitle')}</h2>
+            <p className="mx-auto mt-2 max-w-sm text-center text-sm text-muted">{t('loginSub')}</p>
+
+            <Segmented<Role>
+              className="mt-5"
+              label="Who is signing in"
+              value={role}
+              onChange={(r) => {
+                setRole(r);
+                setError('');
+              }}
+              options={[
+                { value: 'pilgrim', label: t('pilgrim') },
+                { value: 'staff', label: t('staff') },
+                { value: 'admin', label: t('control') },
+              ]}
+            />
+
+            {role === 'pilgrim' ? (
+              <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
+                <div>
+                  <label htmlFor="mobile" className="label">
+                    {t('mobile')}
+                  </label>
+                  <div className="flex gap-2">
+                    <span className="field !w-auto inline-flex items-center text-muted">+91</span>
+                    <input
+                      id="mobile"
+                      className="field tracking-wider"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      maxLength={10}
+                      placeholder="9000000001"
+                      value={mobile}
+                      onChange={(e) => {
+                        setMobile(e.target.value.replace(/\D/g, ''));
+                        setSent(false);
+                        setOtp('');
+                        setError('');
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
+
+                {sent && (
+                  <div className="rise space-y-4">
+                    <p className="rounded-xl border border-dashed border-gold/70 px-3 py-2 text-sm text-gold">{t('demoOtp', { otp: DEMO_OTP })}</p>
+                    <div>
+                      <label htmlFor="otp" className="label">
+                        {t('enterOtp')}
+                      </label>
+                      <input
+                        id="otp"
+                        className="field text-center text-2xl font-bold tracking-[0.55em]"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={otp}
+                        onChange={(e) => {
+                          setOtp(e.target.value.replace(/\D/g, ''));
+                          setError('');
+                        }}
+                        autoFocus
+                      />
+                    </div>
+                    {isNew && (
+                      <div>
+                        <label htmlFor="name" className="label">
+                          {t('yourName')}
+                        </label>
+                        <input id="name" className="field" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {error && (
+                  <p role="alert" className="text-sm font-semibold text-kumkum">
+                    {error}
+                  </p>
+                )}
+                <button type="submit" className="btn-gold w-full text-base" disabled={opening}>
+                  {sent ? t('openDoors') : t('sendOtp')}
+                </button>
+                <button type="button" className="btn-line w-full" disabled={opening} onClick={() => enter('pilgrim', () => signInDemo('pilgrim'))}>
+                  {t('tryDemo')}
+                </button>
+              </form>
             ) : (
-              <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
-                  Registered Email Address
-                </label>
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-gray-400" />
-                  <input
-                    type="email"
-                    placeholder="e.g. devotee@domain.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    className="w-full bg-gray-50 border border-gray-200/80 rounded-xl py-3 pl-10 pr-4 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-temple-saffron/20 focus:border-temple-saffron focus:bg-white transition-all shadow-inner"
-                  />
-                </div>
+              <div className="mt-5 space-y-4">
+                <dl className="rounded-xl border border-line px-4 py-3 text-sm">
+                  <div className="flex justify-between gap-3 py-1">
+                    <dt className="text-muted">{t('staffId')}</dt>
+                    <dd className="font-bold tracking-wide">{(role === 'staff' ? DEMO_STAFF : DEMO_ADMIN).id}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3 py-1">
+                    <dt className="text-muted">{t('name')}</dt>
+                    <dd className="font-semibold">{(role === 'staff' ? DEMO_STAFF : DEMO_ADMIN).name}</dd>
+                  </div>
+                </dl>
+                <button type="button" className="btn-gold w-full text-base" disabled={opening} onClick={() => enter(role, () => signInDemo(role))}>
+                  {t('useDemoStaff')}
+                </button>
               </div>
             )}
-
-            <div>
-              <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-3.5 w-4 h-4 text-gray-400" />
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="w-full bg-gray-50 border border-gray-200/80 rounded-xl py-3 pl-10 pr-4 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-temple-saffron/20 focus:border-temple-saffron focus:bg-white transition-all shadow-inner"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-gradient-to-r from-temple-saffron to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-extrabold py-3.5 rounded-xl shadow-lg shadow-orange-500/10 hover:shadow-orange-500/20 transition-all duration-200 transform active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed text-xs uppercase tracking-widest"
-            >
-              {loading ? 'Verifying Credentials...' : t('buttons.login')}
-            </button>
-          </form>
-
-          <div className="mt-8 text-center text-xs text-gray-500 border-t border-gray-100 pt-6">
-            Don't have a devotee profile?{' '}
-            <Link to="/register" className="text-temple-saffron hover:text-orange-700 hover:underline font-extrabold">
-              Register Here
-            </Link>
-          </div>
+          </section>
         </div>
+
+        <footer className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p className="flex items-center gap-2 rounded-full bg-bg/70 px-3 py-1.5 backdrop-blur">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inset-0 rounded-full bg-tulasi" style={{ animation: 'ring-out 1.8s infinite' }} />
+              <span className="relative h-2.5 w-2.5 rounded-full bg-tulasi" />
+            </span>
+            {t('waitNow')}: <strong>{duration(waitNow('ssd', now, settings))}</strong>
+          </p>
+          <p className="rounded-full bg-bg/70 px-3 py-1.5 text-muted backdrop-blur">{t('notOfficial')}</p>
+        </footer>
       </div>
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-700"
+        style={{
+          opacity: opening ? 1 : 0,
+          transitionDelay: opening ? '1.35s' : '0s',
+          background: 'radial-gradient(circle at 35% 55%, #fffbe9 0%, #ffd873 35%, #b5731a 70%, rgb(var(--bg)) 100%)',
+        }}
+      />
+    </main>
+  );
+}
+
+function Doorway({ open }: { open: boolean }) {
+  return (
+    <div className="relative mx-auto mt-3 w-full max-w-[7.5rem] sm:max-w-[11.5rem] lg:max-w-[clamp(11rem,calc((100vh_-_300px)/2),19rem)]">
+      <Gopuram className="relative z-10 mx-auto -mb-1 w-[78%]" />
+      <div
+        className="relative aspect-[4/4.6] w-full overflow-hidden rounded-t-full border-[9px] border-b-[12px] border-[#b07d1f] bg-[#3a2406] shadow-[0_0_70px_-10px_rgb(244_185_66/0.55)]"
+        style={{ perspective: '900px' }}
+      >
+        <div
+          className="absolute inset-0 transition-all duration-[1500ms]"
+          style={{
+            background: 'radial-gradient(circle at 50% 62%, #fffdf2 0%, #ffd873 28%, #c07c17 62%, #3a2406 100%)',
+            transform: open ? 'scale(1.5)' : 'scale(0.9)',
+          }}
+        />
+        <Leaf side="left" open={open} />
+        <Leaf side="right" open={open} />
+        <Bell className="absolute left-1/2 top-0 z-10 h-20 w-12 -translate-x-1/2 sm:h-24 sm:w-14" />
+      </div>
+      <div className="mx-[-8%] h-3 rounded-sm bg-[#8a5f16]" />
+      <div className="mx-[-16%] h-3 rounded-sm bg-[#6b4810]" />
     </div>
   );
-};
-export default Login;
+}
+
+function Leaf({ side, open }: { side: 'left' | 'right'; open: boolean }) {
+  const left = side === 'left';
+  return (
+    <div
+      className={`door-gold absolute inset-y-0 w-1/2 ${left ? 'left-0' : 'right-0'}`}
+      style={{
+        borderRadius: left ? '100% 0 0 0 / 43.5% 0 0 0' : '0 100% 0 0 / 0 43.5% 0 0',
+        transformOrigin: left ? 'left center' : 'right center',
+        transform: open ? `rotateY(${left ? 82 : -82}deg)` : 'none',
+        transition: 'transform 1.7s cubic-bezier(0.65, 0, 0.25, 1) 0.25s',
+        boxShadow: `inset ${left ? '-3px' : '3px'} 0 0 rgb(80 48 4 / 0.65)`,
+      }}
+    >
+      <svg viewBox="0 0 100 230" preserveAspectRatio="none" className="h-full w-full" fill="none" stroke="#6b430a" aria-hidden="true">
+        {[0, 1, 2, 3].map((row) => {
+          const y = 62 + row * 41;
+          return (
+            <g key={row}>
+              <rect x="17" y={y} width="66" height="34" rx="3" strokeWidth="1.6" />
+              <rect x="23" y={y + 5} width="54" height="24" rx="2" strokeWidth="0.8" opacity="0.7" />
+              <circle cx="50" cy={y + 17} r="4" strokeWidth="1.4" />
+              {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+                <ellipse key={a} cx="50" cy={y + 9} rx="2.4" ry="4.4" strokeWidth="0.9" transform={`rotate(${a} 50 ${y + 17})`} />
+              ))}
+            </g>
+          );
+        })}
+        {[70, 100, 130, 160, 190, 218].map((y) => (
+          <circle key={y} cx={left ? 9 : 91} cy={y} r="2.6" fill="#ffe29a" strokeWidth="0.8" />
+        ))}
+        <circle cx={left ? 91 : 9} cy="139" r="7" strokeWidth="2.6" stroke="#5a3704" />
+        <circle cx={left ? 91 : 9} cy="131" r="3" fill="#5a3704" />
+      </svg>
+    </div>
+  );
+}

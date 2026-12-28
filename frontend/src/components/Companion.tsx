@@ -1,0 +1,350 @@
+/** Seva Mitra chat and voice commands, plus the emergency dialog. */
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { HeartPulse, Mic, Send, ShieldAlert, UserRoundSearch, X } from 'lucide-react';
+import { raiseSOS } from '../lib/actions';
+import { ADMIN_EXAMPLES, EXAMPLES, ask, nextBooking, type Reply } from '../lib/assistant';
+import { chime, speak, stopSpeaking } from '../lib/audio';
+import { translate, useT, type Key } from '../lib/i18n';
+import { prefs, useSession } from '../lib/store';
+import { listen } from '../lib/voice';
+import { Conch } from './Art';
+import { Dialog, setSOS, useUI } from './ui';
+
+const ERRORS: Record<string, Key> = {
+  unsupported: 'voiceUnsupported',
+  'not-allowed': 'micBlocked',
+  'service-not-allowed': 'micBlocked',
+  'audio-capture': 'micBlocked',
+  network: 'voiceNetwork',
+  'language-not-supported': 'voiceUnsupported',
+  'no-speech': 'noSpeech',
+};
+
+interface Message {
+  from: 'me' | 'bot';
+  text: string;
+  reply?: Reply;
+}
+
+export function Companion({ raised = false }: { raised?: boolean }) {
+  const [panel, setPanel] = useState<'none' | 'chat' | 'voice'>('none');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const me = useSession();
+  const { t, lang } = useT();
+  const navigate = useNavigate();
+  const admin = me?.role === 'admin';
+  const examples = admin ? ADMIN_EXAMPLES : EXAMPLES[lang];
+
+  /** Ask, record the exchange and carry out what needs no confirmation. */
+  const run = (text: string) => {
+    const reply = ask(text);
+    setMessages((m) => [...m, { from: 'me', text }, { from: 'bot', text: reply.text, reply }]);
+    if (reply.sos) setSOS(true);
+    else if (reply.go && !reply.button) navigate(reply.go);
+    return reply;
+  };
+  const open = (to: string) => {
+    navigate(to);
+    setPanel('none');
+  };
+
+  return (
+    <>
+      <div className={`fixed right-4 z-40 flex flex-col gap-3 ${raised ? 'bottom-[5.25rem] lg:bottom-5' : 'bottom-5'}`}>
+        <button type="button" className="btn-line !h-12 !w-12 !px-0 bg-surface shadow-xl sm:!h-14 sm:!w-14" onClick={() => setPanel('voice')} aria-label={t('voiceTitle')} title={t('voiceTitle')}>
+          <Mic className="h-5 w-5 sm:h-6 sm:w-6" />
+        </button>
+        <button type="button" className="btn-gold !h-12 !w-12 !px-0 sm:!h-14 sm:!w-14" onClick={() => setPanel(panel === 'chat' ? 'none' : 'chat')} aria-label={t('guide')} title={t('guide')}>
+          <Conch className="h-6 w-6 sm:h-7 sm:w-7" />
+        </button>
+      </div>
+
+      {panel === 'chat' && (
+        <Chat
+          messages={messages}
+          examples={examples}
+          admin={admin}
+          onSend={(text) => {
+            const reply = run(text);
+            if (prefs.get().speak) speak(reply.text, admin ? 'en' : prefs.get().lang);
+            // step aside when a screen opens, after a moment to read the reply on wide screens
+            if (reply.sos) setPanel('none');
+            else if (reply.go && !reply.button) window.setTimeout(() => setPanel('none'), window.innerWidth < 1024 ? 0 : 1400);
+          }}
+          onOpen={open}
+          onClose={() => setPanel('none')}
+        />
+      )}
+      {panel === 'voice' && <Voice examples={examples} run={run} onOpen={open} onClose={() => setPanel('none')} admin={admin} />}
+    </>
+  );
+}
+
+function Chat({
+  messages,
+  examples,
+  admin,
+  onSend,
+  onOpen,
+  onClose,
+}: {
+  messages: Message[];
+  examples: string[];
+  admin: boolean;
+  onSend: (text: string) => void;
+  onOpen: (to: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useT();
+  const hint = admin ? 'Type a control room command' : t('ask');
+  const [text, setText] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // braces matter: newer browsers return a promise here, which React would treat as a cleanup
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [messages.length]);
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    onSend(text);
+    setText('');
+  };
+
+  return (
+    <section
+      aria-label={t('guide')}
+      className="rise fixed inset-x-3 bottom-3 z-50 flex h-[min(76vh,36rem)] flex-col overflow-hidden rounded-t-[5rem] rounded-b-2xl border border-gold/50 bg-surface shadow-2xl sm:left-auto sm:right-24 sm:w-[24rem]"
+    >
+      <header className="relative bg-raised px-5 pb-3 pt-5 text-center">
+        <Conch className="mx-auto h-8 w-8 text-gold" />
+        <h2 className="font-display text-xl">{t('guide')}</h2>
+        <p className="text-xs text-muted">{t('guideSub')}</p>
+        <button type="button" className="btn-quiet absolute right-3 top-3 !min-h-0 !p-2" onClick={onClose} aria-label={t('close')}>
+          <X className="h-5 w-5" />
+        </button>
+      </header>
+
+      <div className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+        {messages.length === 0 && (
+          <div>
+            <p className="mb-2 text-sm text-muted">{t('trySaying')}</p>
+            <div className="flex flex-col items-start gap-2">
+              {examples.map((x) => (
+                <button key={x} type="button" className="chip hover:border-gold hover:text-gold" onClick={() => onSend(x)}>
+                  {x}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <div key={i} className={m.from === 'me' ? 'flex justify-end' : ''}>
+            <div className={`max-w-[88%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm ${m.from === 'me' ? 'rounded-br-sm bg-goldfill font-semibold text-ongold' : 'rounded-bl-sm bg-raised'}`}>
+              {m.text}
+              {m.reply?.button && m.reply.go && (
+                <button type="button" className="btn-line mt-2 !min-h-[2.25rem] w-full text-sm" onClick={() => onOpen(m.reply!.go!)}>
+                  {m.reply.button}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+
+      <form onSubmit={send} className="flex gap-2 border-t border-line p-3">
+        <input className="field !min-h-[2.75rem] text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder={hint} aria-label={hint} autoFocus />
+        <button type="submit" className="btn-gold !px-3.5" aria-label={t('send')}>
+          <Send className="h-5 w-5" />
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function Voice({
+  examples,
+  run,
+  onOpen,
+  onClose,
+  admin,
+}: {
+  examples: string[];
+  run: (text: string) => Reply;
+  onOpen: (to: string) => void;
+  onClose: () => void;
+  admin: boolean;
+}) {
+  const { t, lang } = useT();
+  const [listening, setListening] = useState(false);
+  const [heard, setHeard] = useState('');
+  const [reply, setReply] = useState<Reply | null>(null);
+  const [problem, setProblem] = useState('');
+  const [typed, setTyped] = useState('');
+  const stop = useRef<() => void>(() => {});
+  const timer = useRef<number>();
+
+  useEffect(
+    () => () => {
+      stop.current();
+      stopSpeaking();
+      window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+
+  const handle = (text: string) => {
+    setHeard(text);
+    setProblem('');
+    const r = run(text);
+    setReply(r);
+    speak(r.text, admin ? 'en' : prefs.get().lang);
+    if (r.sos) onClose();
+    else if (r.go && !r.button) timer.current = window.setTimeout(onClose, 1800);
+  };
+
+  const start = () => {
+    if (listening) {
+      stop.current();
+      setListening(false);
+      return;
+    }
+    stopSpeaking();
+    setProblem('');
+    setHeard('');
+    setReply(null);
+    setListening(true);
+    stop.current = listen(admin ? 'en' : lang, {
+      text: (value, final) => {
+        setHeard(value);
+        if (final) handle(value);
+      },
+      error: (code) => {
+        if (code !== 'aborted') setProblem(translate(lang, ERRORS[code] ?? 'voiceUnsupported'));
+      },
+      end: () => setListening(false),
+    });
+  };
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={t('voiceTitle')} className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-bg/95 px-4 py-10 text-center backdrop-blur">
+      <button type="button" className="btn-line absolute right-4 top-4 !w-11 !px-0" onClick={onClose} aria-label={t('close')}>
+        <X className="h-5 w-5" />
+      </button>
+      <h2 className="title">{t('voiceTitle')}</h2>
+
+      <div className="relative my-8 flex h-40 w-40 items-center justify-center">
+        {listening &&
+          [0, 0.5, 1].map((d) => <span key={d} className="absolute inset-6 rounded-full border-2 border-gold" style={{ animation: `ring-out 1.6s ${d}s ease-out infinite` }} />)}
+        <button type="button" onClick={start} className="btn-gold !h-28 !w-28 !px-0" aria-label={t('tapSpeak')} aria-pressed={listening}>
+          <Mic className="h-12 w-12" />
+        </button>
+      </div>
+
+      <div className="flex h-10 items-center gap-1" aria-hidden="true">
+        {Array.from({ length: 24 }, (_, i) => (
+          <span
+            key={i}
+            className="w-1.5 rounded-full bg-goldfill"
+            style={{ height: '2.5rem', transform: 'scaleY(0.12)', animation: listening ? `wave ${0.7 + (i % 5) * 0.12}s ${i * 0.04}s ease-in-out infinite` : 'none' }}
+          />
+        ))}
+      </div>
+
+      <p className="mt-3 font-semibold text-muted">{listening ? t('listening') : t('tapSpeak')}</p>
+      <div aria-live="polite" className="mt-3 max-w-xl">
+        {heard && <p className="font-display text-2xl">{heard}</p>}
+        {reply && <p className="mt-3 whitespace-pre-line rounded-2xl bg-raised px-4 py-3 text-left">{reply.text}</p>}
+        {reply?.button && reply.go && (
+          <button type="button" className="btn-gold mt-3" onClick={() => onOpen(reply.go!)}>
+            {reply.button}
+          </button>
+        )}
+        {problem && <p className="mt-3 rounded-xl border border-kumkum px-4 py-3 text-sm">{problem}</p>}
+      </div>
+
+      <p className="mt-8 text-sm text-muted">{t('trySaying')}</p>
+      <div className="mt-2 flex max-w-2xl flex-wrap justify-center gap-2">
+        {examples.map((x) => (
+          <button key={x} type="button" className="chip hover:border-gold hover:text-gold" onClick={() => handle(x)}>
+            {x}
+          </button>
+        ))}
+      </div>
+      <form
+        className="mt-5 flex w-full max-w-md gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (typed.trim()) handle(typed);
+          setTyped('');
+        }}
+      >
+        <input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('typeCommand')} aria-label={t('typeCommand')} />
+        <button type="submit" className="btn-line" aria-label={t('send')}>
+          <Send className="h-5 w-5" />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export function SosDialog() {
+  const { sos } = useUI();
+  const { t } = useT();
+  const me = useSession();
+  const [sent, setSent] = useState(false);
+
+  const send = (kind: string) => {
+    const booking = me && nextBooking(me.id);
+    raiseSOS(me?.name ?? 'a pilgrim', booking?.status === 'checkedIn' ? 'complex' : 'gate', kind);
+    chime(true);
+    setSent(true);
+  };
+
+  return (
+    <Dialog
+      open={sos}
+      title={t('sos')}
+      onClose={() => {
+        setSOS(false);
+        setSent(false);
+      }}
+    >
+      {sent ? (
+        <p className="rounded-xl border border-tulasi px-4 py-3 font-semibold">{t('sosSent')}</p>
+      ) : (
+        <>
+          <p className="mb-3 text-muted">{t('sosAsk')}</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(
+              [
+                ['Medical', 'sosMedical', HeartPulse],
+                ['Lost person', 'sosLost', UserRoundSearch],
+                ['Safety', 'sosSafety', ShieldAlert],
+              ] as const
+            ).map(([kind, key, Icon]) => (
+              <button key={kind} type="button" onClick={() => send(kind)} className="flex min-h-[6rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-kumkum font-bold hover:bg-kumkum/15">
+                <Icon className="h-8 w-8 text-kumkum" />
+                {t(key)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="mt-4 text-sm text-muted">{t('sosDemo')}</p>
+    </Dialog>
+  );
+}

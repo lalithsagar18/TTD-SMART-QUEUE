@@ -1,0 +1,355 @@
+/**
+ * Seva Mitra: one rule-based brain for both the chat window and voice commands.
+ * It reads the same demo data as the screens. The backend phase can swap
+ * `ask` for a language model without touching the UI.
+ */
+import { db, prefs, session } from './store';
+import { broadcast, updateSettings } from './actions';
+import { BOOKING_DAYS, TYPES, addDays, crowd, dateKey, journey, liveStats, parseKey, reportTime, slotTime, waitMinutes, waitNow, SLOT_HOURS } from './sim';
+import { formatDay, formatDuration, formatHour, formatNumber, formatTime, translate, type Key } from './i18n';
+import type { DarshanType, Lang, ZoneId } from './types';
+
+export interface Reply {
+  text: string;
+  /** route to open */
+  go?: string;
+  /** button label for `go`; when set the route is offered instead of opened */
+  button?: string;
+  sos?: boolean;
+}
+
+type Three = [string, string, string];
+const pick = (lang: Lang, t: Three) => t[lang === 'te' ? 1 : lang === 'hi' ? 2 : 0];
+
+const RE = {
+  sos: /\b(emergency|medical|doctor|ambulance|faint(ed)?|unwell|chest pain|missing|sos)\b|\blost\b(?! (my )?(pass|token|ticket|phone|bag))|అత్యవసర|తప్పిపో|డాక్టర్|आपातकाल|डॉक्टर|खो ग|बिछड़/i,
+  help: /\bhelp\b|సహాయం|मदद/i,
+  book: /\b(book|reserve|booking for|ticket for|want darshan)\b|బుక్|बुक/i,
+  cancel: /\b(cancel)\b|రద్దు|रद्द/i,
+  mine: /\b(my (pass|token|ticket|booking|slot|turn|status|queue|compartment)|pass|token|status|where am i|my turn)\b|పాస్|టోకెన్|నా వంతు|पास|टोकन|मेरी बारी/i,
+  wait: /\b(wait(ing)?|how long|crowd(ed)?|rush|busy|how much time)\b|సమయం|ఎంతసేపు|రద్దీ|कितना|कितनी देर|समय|भीड़|प्रतीक्षा/i,
+  dress: /\b(dress|wear|clothes|clothing|saree|dhoti)\b|దుస్తులు|బట్టలు|कपड़े|पोशाक/i,
+  phone: /\b(phone|mobile|bag|luggage|camera|shoes|footwear)\b|ఫోన్|బ్యాగ్|फ़ोन|फोन|बैग|सामान/i,
+  family: /\b(family|child|children|mother|father|wife|husband)\b|కుటుంబ|परिवार|बच्चा/i,
+  plan: /\b(plan|trip|itinerary|yatra|pilgrimage)\b|యాత్ర|ప్రణాళిక|यात्रा|योजना/i,
+  map: /\b(map|where|direction|way to|how to reach|find|toilet|water)\b|మ్యాప్|ఎక్కడ|దారి|नक्शा|कहाँ|कहां|रास्ता/i,
+  hello: /\b(hi|hello|hey|namaste|namaskaram|govinda)\b|నమస్కారం|గోవింద|नमस्ते|नमस्कार|गोविंद/i,
+  thanks: /\b(thank|thanks)\b|ధన్యవాద|धन्यवाद|शुक्रिया/i,
+};
+
+const PLACES: [RegExp, ZoneId][] = [
+  [/laddu|లడ్డూ|लड्डू/i, 'laddu'],
+  [/food|meal|annaprasad|hungry|అన్నప్రసాద|భోజనం|अन्नप्रसाद|भोजन|खाना/i, 'annaprasadam'],
+  [/medical|hospital|doctor|వైద్య|चिकित्सा|अस्पताल/i, 'medical'],
+  [/tonsure|hair|kalyanakatta|తలనీలాలు|కల్యాణకట్ట|मुंडन|कल्याण/i, 'tonsure'],
+  [/pushkarini|tank|bath|పుష్కరిణి|पुष्करिणी/i, 'pushkarini'],
+  [/bus|బస్|बस/i, 'busstand'],
+  [/footpath|alipiri|steps|మెట్లు|अलिपिरि|पैदल/i, 'footpath'],
+  [/compartment|complex|vaikuntam|కంపార్ట్|कम्पार्टमेंट/i, 'complex'],
+  [/gate|report|గేట్|गेट/i, 'gate'],
+  [/temple|mahadwaram|ఆలయం|మహాద్వారం|मंदिर|महाद्वार/i, 'temple'],
+];
+
+function typeIn(text: string): DarshanType {
+  if (/special|300|seeghra|ప్రత్యేక|विशेष/i.test(text)) return 'special';
+  if (/divya|on foot|walk|footpath|దివ్య|दिव्य|पैदल/i.test(text)) return 'divya';
+  if (/senior|elder|old age|wheelchair|disab|వృద్ధ|దివ్యాంగ|वरिष्ठ|बुज़ुर्ग|दिव्यांग/i.test(text)) return 'priority';
+  return 'ssd';
+}
+
+const MONTHS = [
+  'jan(?:uary)?|జనవరి|जनवरी',
+  'feb(?:ruary)?|ఫిబ్రవరి|फ़रवरी|फरवरी',
+  'mar(?:ch)?|మార్చి|मार्च',
+  'apr(?:il)?|ఏప్రిల్|अप्रैल',
+  'may|మే|मई',
+  'june?|జూన్|जून',
+  'july?|జూలై|जुलाई',
+  'aug(?:ust)?|ఆగస్టు|अगस्त',
+  'sep(?:t(?:ember)?)?|సెప్టెంబర్|सितंबर',
+  'oct(?:ober)?|అక్టోబర్|अक्टूबर',
+  'nov(?:ember)?|నవంబర్|नवंबर',
+  'dec(?:ember)?|డిసెంబర్|दिसंबर',
+];
+const PEOPLE = 'people|persons?|pilgrims?|tickets?|adults?|members?|of us|మంది|लोग|व्यक्ति';
+
+/** "2 january", "Jan 2nd" or "2 జనవరి": the next time that date comes round. */
+function calendarDay(text: string, today: Date) {
+  for (let month = 0; month < 12; month++) {
+    const name = `(?:${MONTHS[month]})(?![a-z])`;
+    const found =
+      text.match(new RegExp(`(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?${name}`, 'i')) ??
+      text.match(new RegExp(`(?<![a-z])${name}\\s*(\\d{1,2})(?!\\d|\\s*(?:${PEOPLE}))`, 'i'));
+    if (!found) continue;
+    const date = new Date(today.getFullYear(), month, Number(found[1]));
+    if (date.getDate() !== Number(found[1])) return undefined;
+    if (dateKey(date) < dateKey(today)) date.setFullYear(date.getFullYear() + 1);
+    return date;
+  }
+  return undefined;
+}
+
+function hourIn(text: string) {
+  const found = text.match(/\b(\d{1,2})(?::\d{2})?\s*([ap])\.?\s?m\b\.?/i);
+  if (!found) return undefined;
+  const hour = (Number(found[1]) % 12) + (found[2].toLowerCase() === 'p' ? 12 : 0);
+  return SLOT_HOURS.reduce((best, h) => (Math.abs(h - hour) < Math.abs(best - hour) ? h : best), SLOT_HOURS[0]);
+}
+
+function countIn(text: string) {
+  const words = ['one', 'two', 'three', 'four', 'five', 'six'];
+  const found = text.match(new RegExp(`\\b([1-6]|${words.join('|')})\\s*(?:${PEOPLE})`, 'i')) ?? text.match(/\bfamily of ([1-6])\b/i);
+  if (!found) return undefined;
+  const word = words.indexOf(found[1].toLowerCase());
+  return word >= 0 ? word + 1 : Number(found[1]);
+}
+
+function dayIn(text: string): Date | undefined {
+  const today = new Date();
+  const named = calendarDay(text, today);
+  if (named) return named;
+  if (/day after tomorrow|ఎల్లుండి|परसों/i.test(text)) return addDays(today, 2);
+  if (/tomorrow|రేపు|రేపటి|कल/i.test(text)) return addDays(today, 1);
+  if (/\btoday\b|ఈరోజు|ఇవాళ|आज/i.test(text)) return today;
+  const inDays = text.match(/\bin (\d{1,2}) days?\b/i);
+  if (inDays) return addDays(today, Number(inDays[1]));
+  const names = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const i = names.findIndex((n) => text.toLowerCase().includes(n));
+  if (i >= 0) return addDays(today, (i - today.getDay() + 7) % 7 || 7);
+  return undefined;
+}
+
+export function calmestHour(key: string) {
+  const now = new Date();
+  const open = SLOT_HOURS.filter((h) => key !== dateKey(now) || h > now.getHours());
+  if (!open.length) return undefined;
+  return open.reduce((best, h) => (crowd(key, h) < crowd(key, best) ? h : best), open[0]);
+}
+
+export function nextBooking(owner: string) {
+  return db
+    .get()
+    .bookings.filter((b) => b.owner === owner && (b.status === 'booked' || b.status === 'checkedIn'))
+    .sort((a, b) => Number(b.status === 'checkedIn') - Number(a.status === 'checkedIn') || +slotTime(a) - +slotTime(b))[0];
+}
+
+/** Voice and typed commands for the control room, in English. */
+function askAdmin(text: string): Reply {
+  const s = db.get().settings;
+  const stats = liveStats(Date.now(), s);
+  const wait = (patch = s) => formatDuration('en', waitNow('ssd', Date.now(), patch));
+
+  const cast = text.match(/^(?:broadcast|announce)\b[:,]?\s*(.+)$/i);
+  if (cast) {
+    broadcast(cast[1]);
+    return { text: `Announcement sent to pilgrims: ${cast[1]}` };
+  }
+  const gate = text.match(/\b(open|close)\b.*\bgate/i);
+  if (gate) {
+    const gatesOpen = Math.min(6, Math.max(1, s.gatesOpen + (gate[1].toLowerCase() === 'open' ? 1 : -1)));
+    updateSettings({ gatesOpen });
+    return { text: `${gatesOpen} gates are open now. Sarva Darshan wait is about ${wait({ ...s, gatesOpen })}.` };
+  }
+  if (/festival/i.test(text)) {
+    const festival = !/\b(off|stop|end|disable)\b/i.test(text);
+    updateSettings({ festival });
+    return { text: `Festival mode is ${festival ? 'on' : 'off'}. Sarva Darshan wait is about ${wait({ ...s, festival })}.` };
+  }
+  const pages: [RegExp, string, string][] = [
+    [/alert|incident|emergenc/i, '/admin/alerts', `${db.get().alerts.filter((a) => a.status !== 'resolved').length} alerts need attention.`],
+    [/forecast|predict|tomorrow/i, '/admin/forecast', 'Opening the crowd forecast.'],
+    [/twin|simulat|what if/i, '/admin/twin', 'Opening the digital twin.'],
+    [/record|search|find pilgrim|bookings/i, '/admin/pilgrims', 'Opening pilgrim records.'],
+    [/staff|team|volunteer/i, '/admin/team', 'Opening the team.'],
+    [/report|feedback/i, '/admin/reports', 'Opening reports.'],
+    [/home|overview|command/i, '/admin', 'Opening the command centre.'],
+  ];
+  const page = pages.find(([re]) => re.test(text));
+  if (page) return { text: page[2], go: page[1] };
+  if (/how many|crowd|wait|status|queue|pilgrim/i.test(text)) {
+    return { text: `${formatNumber(stats.inQueue)} pilgrims are in the queue and about ${formatNumber(stats.perHour)} an hour reach darshan. Sarva Darshan wait is ${wait()}.` };
+  }
+  return { text: 'Try "how many pilgrims", "open one more gate", "festival mode on" or "broadcast Water is available at every gate".' };
+}
+
+export function ask(raw: string): Reply {
+  const lang = prefs.get().lang;
+  const text = raw.trim();
+  const me = session.get();
+  if (me?.role === 'admin') return askAdmin(text);
+  const settings = db.get().settings;
+  const t = (key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars);
+  const say = (en: string, te: string, hi: string) => pick(lang, [en, te, hi]);
+
+  if (/\btelugu\b|తెలుగు|तेलुगु/i.test(text)) {
+    prefs.set((p) => ({ ...p, lang: 'te' }));
+    return { text: 'సరే, ఇకపై తెలుగులో మాట్లాడతాను.' };
+  }
+  if (/\bhindi\b|हिंदी|हिन्दी|హిందీ/i.test(text)) {
+    prefs.set((p) => ({ ...p, lang: 'hi' }));
+    return { text: 'ठीक है, अब मैं हिंदी में बात करूँगा।' };
+  }
+  if (/\benglish\b|ఇంగ్లీష్|अंग्रेज़ी|अंग्रेजी/i.test(text)) {
+    prefs.set((p) => ({ ...p, lang: 'en' }));
+    return { text: 'Sure, English from now on.' };
+  }
+  if (/\b(dark|night) (mode|theme|look)\b/i.test(text)) {
+    prefs.set((p) => ({ ...p, theme: 'night' }));
+    return { text: say('Night look is on.', 'రాత్రి రూపం ఆన్ చేశాను.', 'रात का रूप चालू है।') };
+  }
+  if (/\b(light|day|dawn) (mode|theme|look)\b/i.test(text)) {
+    prefs.set((p) => ({ ...p, theme: 'day' }));
+    return { text: say('Dawn look is on.', 'ఉదయం రూపం ఆన్ చేశాను.', 'भोर का रूप चालू है।') };
+  }
+  if (/\b(big(ger)? (text|letters)|easy reading)\b|పెద్ద అక్షరాలు|बड़े अक्षर/i.test(text)) {
+    prefs.set((p) => ({ ...p, elder: true }));
+    return { text: say('Easy reading is on: bigger text, stronger contrast.', 'సులభ పఠనం ఆన్ చేశాను.', 'आसान पढ़ाई चालू है।') };
+  }
+
+  const emergency = (): Reply => ({
+      text: say(
+        'I can call volunteers to you. Choose what you need and send it.',
+        'సేవకులను పిలుస్తాను. మీకు కావలసిన సహాయం ఎంచుకుని పంపండి.',
+        'मैं स्वयंसेवकों को बुला सकता हूँ। ज़रूरत चुनें और भेजें।',
+      ),
+      sos: true,
+  });
+  if (RE.sos.test(text)) return emergency();
+
+  if (RE.cancel.test(text)) {
+    return {
+      text: say('You can cancel it under My passes.', 'నా పాస్‌లలో రద్దు చేయవచ్చు.', 'आप इसे मेरे पास में रद्द कर सकते हैं।'),
+      go: '/pilgrim/passes',
+      button: t('passes'),
+    };
+  }
+
+  if (RE.book.test(text) && !/\bmy booking\b/i.test(text)) {
+    const type = typeIn(text);
+    const day = dayIn(text);
+    const hour = day ? hourIn(text) : undefined;
+    const count = countIn(text);
+    if (day && dateKey(day) > dateKey(addDays(new Date(), BOOKING_DAYS - 1))) {
+      return {
+        text: say(
+          `Booking is open for the next ${BOOKING_DAYS} days. Pick a day from the calendar.`,
+          `రాబోయే ${BOOKING_DAYS} రోజులకు మాత్రమే బుకింగ్ తెరిచి ఉంది. క్యాలెండర్ నుండి ఒక రోజు ఎంచుకోండి.`,
+          `बुकिंग अगले ${BOOKING_DAYS} दिनों के लिए खुली है। कैलेंडर से एक दिन चुनें।`,
+        ),
+        go: `/pilgrim/book?type=${type}`,
+      };
+    }
+    const query = new URLSearchParams({
+      type,
+      ...(day ? { date: dateKey(day) } : {}),
+      ...(hour !== undefined ? { hour: String(hour) } : {}),
+      ...(count ? { count: String(count) } : {}),
+    });
+    const chosen = [t(type), day && formatDay(lang, day), hour !== undefined && formatHour(lang, hour), count && t('pilgrimsCount', { n: count })]
+      .filter(Boolean)
+      .join(', ');
+    return {
+      text: say(`Opening booking: ${chosen}.`, `బుకింగ్ తెరుస్తున్నాను: ${chosen}.`, `बुकिंग खोल रहा हूँ: ${chosen}।`),
+      go: `/pilgrim/book?${query}`,
+    };
+  }
+
+  if (RE.mine.test(text)) {
+    const b = me && nextBooking(me.id);
+    if (!b) {
+      return { text: t('noPass') + '. ' + t('noPassSub'), go: '/pilgrim/book', button: t('book') };
+    }
+    const j = journey(b, Date.now(), settings);
+    const detail =
+      b.status === 'checkedIn'
+        ? `${t(`st${j.stage}` as Key)}. ${j.stage < 6 ? t('darshanIn', { t: formatDuration(lang, j.left) }) + '. ' : ''}${t(`g${j.stage}` as Key)}`
+        : `${t('yourSlot', { when: `${formatDay(lang, parseKey(b.date))}, ${formatHour(lang, b.hour)}` })}. ${t('reportBy', { t: formatTime(lang, reportTime(b)) })}.`;
+    return { text: `${t(b.type)}, ${b.code}. ${detail} ${t('compartment', { n: b.compartment })}.`, go: '/pilgrim/passes', button: t('showPass') };
+  }
+
+  if (RE.wait.test(text)) {
+    const day = dayIn(text);
+    if (day && dateKey(day) !== dateKey(new Date())) {
+      const key = dateKey(day);
+      const hour = calmestHour(key) ?? 6;
+      return {
+        text: `${formatDay(lang, day)}. ${t('calmest', { t: formatHour(lang, hour) })}. ${t('expectedWait')}: ${formatDuration(lang, waitMinutes('ssd', key, hour, settings))} (${t('ssd')}).`,
+        go: `/pilgrim/book?type=ssd&date=${key}`,
+        button: t('book'),
+      };
+    }
+    const lines = TYPES.map((type) => `${t(type)}: ${formatDuration(lang, waitNow(type, Date.now(), settings))}`);
+    return { text: `${t('waitTimes')}.\n${lines.join('\n')}`, go: '/pilgrim/queue', button: t('queue') };
+  }
+
+  if (RE.dress.test(text)) {
+    return {
+      text: say(
+        'Traditional dress is expected: a dhoti or pyjama with an upper cloth for men, a saree, half-saree or churidar with dupatta for women. Please confirm the current rule on the official TTD website.',
+        'సంప్రదాయ దుస్తులు ధరించాలి: పురుషులకు ధోతి లేదా పైజామా, ఉత్తరీయం; స్త్రీలకు చీర, లంగా ఓణీ లేదా దుపట్టాతో చుడీదార్. తాజా నియమాన్ని TTD అధికారిక వెబ్‌సైట్‌లో నిర్ధారించుకోండి.',
+        'पारंपरिक पोशाक पहनें: पुरुष धोती या पायजामा और अंगवस्त्र; महिलाएँ साड़ी, हाफ़-साड़ी या दुपट्टे के साथ चूड़ीदार। ताज़ा नियम टीटीडी की आधिकारिक वेबसाइट पर जाँच लें।',
+      ),
+    };
+  }
+
+  if (RE.phone.test(text)) {
+    return {
+      text: say(
+        'Phones, cameras, bags and footwear are not allowed inside the temple. Leave them at the deposit counters near the queue entrance.',
+        'ఫోన్లు, కెమెరాలు, బ్యాగులు, పాదరక్షలు ఆలయంలోకి అనుమతించబడవు. క్యూ ప్రవేశం వద్ద కౌంటర్లలో ఉంచండి.',
+        'फ़ोन, कैमरा, बैग और जूते-चप्पल मंदिर के अंदर नहीं ले जा सकते। कतार के प्रवेश पर काउंटर में जमा करें।',
+      ),
+    };
+  }
+
+  const place = PLACES.find(([re]) => re.test(text))?.[1];
+  if (place || RE.map.test(text)) {
+    const name = place ? t(`z_${place}` as Key) : '';
+    return {
+      text: place
+        ? say(`Showing the way to the ${name}.`, `${name}కి దారి చూపిస్తున్నాను.`, `${name} का रास्ता दिखा रहा हूँ।`)
+        : say('Opening the temple map.', 'ఆలయ మ్యాప్ తెరుస్తున్నాను.', 'मंदिर का नक्शा खोल रहा हूँ।'),
+      go: place ? `/pilgrim/map?to=${place}` : '/pilgrim/map',
+    };
+  }
+
+  if (RE.family.test(text)) {
+    return { text: t('familySub'), go: '/pilgrim/family', button: t('family') };
+  }
+  if (RE.plan.test(text)) {
+    return { text: t('planSub'), go: '/pilgrim/plan', button: t('plan') };
+  }
+  if (RE.thanks.test(text)) return { text: say('Govinda! Have a peaceful darshan.', 'గోవిందా! మీ దర్శనం ప్రశాంతంగా జరగాలి.', 'गोविंदा! आपका दर्शन मंगलमय हो।') };
+  if (RE.help.test(text)) return emergency();
+  if (RE.hello.test(text)) {
+    return {
+      text: say(
+        `Govinda! The Sarva Darshan wait is about ${formatDuration(lang, waitNow('ssd', Date.now(), settings))} right now. Ask me to book, show your pass or find a place.`,
+        `గోవిందా! ప్రస్తుతం సర్వ దర్శనం వేచి సమయం సుమారు ${formatDuration(lang, waitNow('ssd', Date.now(), settings))}. బుక్ చేయమని, పాస్ చూపించమని, దారి చెప్పమని అడగండి.`,
+        `गोविंदा! अभी सर्व दर्शन की प्रतीक्षा लगभग ${formatDuration(lang, waitNow('ssd', Date.now(), settings))} है। बुक करने, पास देखने या रास्ता पूछने को कहें।`,
+      ),
+    };
+  }
+
+  return {
+    text: say(
+      'I can help with waiting times, booking, your pass, directions, family and emergencies. Try "Book darshan for tomorrow".',
+      'వేచి సమయాలు, బుకింగ్, మీ పాస్, దారి, కుటుంబం, అత్యవసర సహాయం గురించి అడగవచ్చు. "రేపటికి దర్శనం బుక్ చేయి" అని ప్రయత్నించండి.',
+      'प्रतीक्षा समय, बुकिंग, पास, रास्ता, परिवार और आपातकाल में मदद कर सकता हूँ। "कल के लिए दर्शन बुक करो" कहकर देखें।',
+    ),
+  };
+}
+
+export const ADMIN_EXAMPLES = [
+  'How many pilgrims are waiting?',
+  'Open one more gate',
+  'Festival mode on',
+  'Show open alerts',
+  'Broadcast Water is available at every gate',
+];
+
+export const EXAMPLES: Record<Lang, string[]> = {
+  en: ['Book darshan for tomorrow', 'How long is the wait?', 'Show my pass', 'Where is the laddu counter?', 'What should I wear?'],
+  te: ['రేపటికి దర్శనం బుక్ చేయి', 'ఎంతసేపు వేచి ఉండాలి?', 'నా పాస్ చూపించు', 'లడ్డూ కౌంటర్ ఎక్కడ?'],
+  hi: ['कल के लिए दर्शन बुक करो', 'कितनी देर लगेगी?', 'मेरा पास दिखाओ', 'लड्डू काउंटर कहाँ है?'],
+};

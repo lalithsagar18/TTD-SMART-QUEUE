@@ -1,88 +1,88 @@
-import React from 'react';
+import React, { Suspense, lazy, useEffect, type ComponentType } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider } from './context/AuthContext';
-import { LanguageProvider } from './context/LanguageContext';
-import { NotificationProvider } from './context/NotificationContext';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AdminShell, PilgrimShell, StaffShell } from './layouts/Shell';
+import { Toasts } from './components/ui';
+import { Recover } from './components/Recover';
+import { usePrefs } from './lib/store';
 import { Login } from './pages/Login';
-import { Register } from './pages/Register';
-import { DevoteeLayout } from './layouts/DevoteeLayout';
-import { DevoteeDashboard } from './pages/DevoteeDashboard';
-import { CreateBooking } from './pages/CreateBooking';
-import { MyBookings } from './pages/MyBookings';
-import { GenerateToken } from './pages/GenerateToken';
-import { Profile } from './pages/Profile';
-import { Feedback } from './pages/Feedback';
-import { AdminLayout } from './layouts/AdminLayout';
+import { Home } from './pages/pilgrim/Home';
+import { Book } from './pages/pilgrim/Book';
+import { Passes } from './pages/pilgrim/Passes';
+import { Queue } from './pages/pilgrim/Queue';
+import { TempleMap } from './pages/pilgrim/TempleMap';
+import { Family } from './pages/pilgrim/Family';
+import { Planner } from './pages/pilgrim/Planner';
+import { Settings } from './pages/pilgrim/Settings';
+import { Gate, ScanHistory } from './pages/staff/Gate';
 
-// Our new admin pages
-import { Dashboard } from './pages/Dashboard';
-import { Prediction } from './pages/Prediction';
-import { DigitalTwin } from './pages/DigitalTwin';
-import { QueueAllocation } from './pages/QueueAllocation';
-import { Pilgrims } from './pages/Pilgrims';
-import { Assistant } from './pages/Assistant';
-import { Alerts } from './pages/Alerts';
-import { Analytics } from './pages/Analytics';
-import { Staff } from './pages/Staff';
-import { SettingsPage } from './pages/Settings';
-
-import { StaffLayout } from './layouts/StaffLayout';
-import { StaffDashboard } from './pages/StaffDashboard';
+// The control room carries the charting library, so pilgrims never download it.
+const load = <K extends string>(file: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => file().then((m) => ({ default: m[name] })));
+const Command = load(() => import('./pages/admin/Command'), 'Command');
+const Forecast = load(() => import('./pages/admin/Forecast'), 'Forecast');
+const Twin = load(() => import('./pages/admin/Twin'), 'Twin');
+const Alerts = load(() => import('./pages/admin/Ops'), 'Alerts');
+const Team = load(() => import('./pages/admin/Ops'), 'Team');
+const AdminSettings = load(() => import('./pages/admin/Ops'), 'AdminSettings');
+const Pilgrims = load(() => import('./pages/admin/Records'), 'Pilgrims');
+const Reports = load(() => import('./pages/admin/Records'), 'Reports');
 import './index.css';
 
-const queryClient = new QueryClient();
+function App() {
+  const { lang, theme, elder } = usePrefs();
+  useEffect(() => {
+    const root = document.documentElement;
+    root.lang = lang;
+    root.dataset.theme = theme;
+    root.dataset.elder = String(elder);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'night' ? '#120F36' : '#ECEEFB');
+  }, [lang, theme, elder]);
+
+  return (
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <Recover>
+      <Suspense fallback={<p className="p-8 text-muted">Opening the control room</p>}>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+
+        <Route path="/pilgrim" element={<PilgrimShell />}>
+          <Route index element={<Home />} />
+          <Route path="book" element={<Book />} />
+          <Route path="passes" element={<Passes />} />
+          <Route path="queue" element={<Queue />} />
+          <Route path="map" element={<TempleMap />} />
+          <Route path="family" element={<Family />} />
+          <Route path="plan" element={<Planner />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+
+        <Route path="/staff" element={<StaffShell />}>
+          <Route index element={<Gate />} />
+          <Route path="history" element={<ScanHistory />} />
+        </Route>
+
+        <Route path="/admin" element={<AdminShell />}>
+          <Route index element={<Command />} />
+          <Route path="forecast" element={<Forecast />} />
+          <Route path="twin" element={<Twin />} />
+          <Route path="alerts" element={<Alerts />} />
+          <Route path="pilgrims" element={<Pilgrims />} />
+          <Route path="team" element={<Team />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="settings" element={<AdminSettings />} />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+      </Suspense>
+      </Recover>
+      <Toasts />
+    </BrowserRouter>
+  );
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <LanguageProvider>
-        <AuthProvider>
-          <NotificationProvider>
-            <BrowserRouter>
-              <Routes>
-                {/* Auth Routes */}
-                <Route path="/login" element={<Login />} />
-                <Route path="/register" element={<Register />} />
-
-                {/* Devotee Routes */}
-                <Route path="/devotee" element={<DevoteeLayout />}>
-                  <Route index element={<DevoteeDashboard />} />
-                  <Route path="bookings" element={<MyBookings />} />
-                  <Route path="bookings/create" element={<CreateBooking />} />
-                  <Route path="token/generate/:bookingId" element={<GenerateToken />} />
-                  <Route path="profile" element={<Profile />} />
-                  <Route path="feedback" element={<Feedback />} />
-                </Route>
-
-                {/* Staff Routes */}
-                <Route path="/staff" element={<StaffLayout />}>
-                  <Route index element={<StaffDashboard />} />
-                  <Route path="history" element={<StaffDashboard />} />
-                </Route>
-
-                {/* Admin Routes */}
-                <Route path="/admin" element={<AdminLayout />}>
-                  <Route index element={<Dashboard />} />
-                  <Route path="prediction" element={<Prediction />} />
-                  <Route path="digital-twin" element={<DigitalTwin />} />
-                  <Route path="queue-allocation" element={<QueueAllocation />} />
-                  <Route path="pilgrims" element={<Pilgrims />} />
-                  <Route path="assistant" element={<Assistant />} />
-                  <Route path="alerts" element={<Alerts />} />
-                  <Route path="analytics" element={<Analytics />} />
-                  <Route path="staff" element={<Staff />} />
-                  <Route path="settings" element={<SettingsPage />} />
-                </Route>
-
-                {/* Catch-all redirect */}
-                <Route path="*" element={<Navigate to="/login" replace />} />
-              </Routes>
-            </BrowserRouter>
-          </NotificationProvider>
-        </AuthProvider>
-      </LanguageProvider>
-    </QueryClientProvider>
-  </React.StrictMode>
+    <App />
+  </React.StrictMode>,
 );
