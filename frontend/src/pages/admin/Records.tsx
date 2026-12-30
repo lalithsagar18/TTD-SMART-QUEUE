@@ -84,7 +84,7 @@ export function Pilgrims() {
             {rows.slice(0, 60).map((b) => (
               <tr key={b.id} className="border-b border-line/50 hover:bg-raised">
                 <td className="px-4 py-2.5">
-                  <button type="button" className="font-bold text-gold underline-offset-2 hover:underline" onClick={() => setOpen(b)}>
+                  <button type="button" className="-my-1 py-1 font-bold text-gold underline-offset-2 hover:underline" onClick={() => setOpen(b)}>
                     {b.code}
                   </button>
                 </td>

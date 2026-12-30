@@ -124,7 +124,7 @@ export function Command() {
           <div className="panel p-5">
             <div className="flex items-baseline justify-between">
               <h2 className="font-display text-2xl">{t('c_openAlerts')}</h2>
-              <Link to="/admin/alerts" className="text-sm font-semibold text-gold">
+              <Link to="/admin/alerts" className="py-1 text-sm font-semibold text-gold">
                 {t('c_viewAll')}
               </Link>
             </div>
