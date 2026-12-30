@@ -21,7 +21,7 @@ export async function askAI(text: string, history: Turn[]): Promise<string | nul
       '/helper',
       {
         text: text.slice(0, 300),
-        lang: me.role === 'admin' ? 'en' : prefs.get().lang,
+        lang: prefs.get().lang,
         history: history.filter((turn) => turn.text).slice(-6).map((turn) => ({ who: turn.who, text: turn.text.slice(0, 800) })),
         waits: Object.fromEntries(TYPES.map((type) => [type, waitNow(type, now, settings)])),
       },

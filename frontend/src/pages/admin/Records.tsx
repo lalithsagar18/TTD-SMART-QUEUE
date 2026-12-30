@@ -3,21 +3,22 @@ import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Diya } from '../../components/Art';
-import { Dialog, PageHead, reportEn, toast } from '../../components/ui';
+import { Dialog, PageHead, report, toast } from '../../components/ui';
 import { cancelBooking } from '../../lib/actions';
-import { formatDay, formatHour, formatNumber, translate } from '../../lib/i18n';
+import { formatDay, formatHour, formatNumber, tagText, translate, useT, type Key } from '../../lib/i18n';
 import { addDays, dateKey, parseKey } from '../../lib/sim';
 import { useDB, useMeta } from '../../lib/store';
 import type { Booking, BookingStatus } from '../../lib/types';
 import { axis, tooltip } from './Forecast';
 
-const STATUS: Record<BookingStatus, { label: string; style: string }> = {
-  booked: { label: 'Booked', style: 'border-gold text-gold' },
-  checkedIn: { label: 'In the queue', style: 'border-peacock text-peacock' },
-  completed: { label: 'Completed', style: 'border-tulasi text-tulasi' },
-  cancelled: { label: 'Cancelled', style: 'border-kumkum text-kumkum' },
-  expired: { label: 'Expired', style: 'border-line text-muted' },
+const STATUS: Record<BookingStatus, { key: Key; style: string }> = {
+  booked: { key: 'c_booked', style: 'border-gold text-gold' },
+  checkedIn: { key: 'c_checkedIn', style: 'border-peacock text-peacock' },
+  completed: { key: 'c_completed', style: 'border-tulasi text-tulasi' },
+  cancelled: { key: 'c_cancelled', style: 'border-kumkum text-kumkum' },
+  expired: { key: 'c_expired', style: 'border-line text-muted' },
 };
+const GENDER = { F: 'c_female', M: 'c_male', O: 'c_otherG' } as const;
 
 function download(name: string, rows: (string | number)[][]) {
   // a leading apostrophe stops spreadsheet programs treating typed text as a formula
@@ -31,6 +32,7 @@ function download(name: string, rows: (string | number)[][]) {
 }
 
 export function Pilgrims() {
+  const { t, lang, day, hour } = useT();
   const all = useDB((d) => d.bookings);
   const { demoMode } = useMeta();
   const [query, setQuery] = useState('');
@@ -41,27 +43,27 @@ export function Pilgrims() {
 
   return (
     <div className="space-y-5">
-      <PageHead title="Pilgrims" sub={`${formatNumber(rows.length)} bookings match.${demoMode ? ' Sample records are made up.' : ''}`}>
+      <PageHead title={t('c_pilgrims')} sub={`${t('c_match', { n: formatNumber(rows.length) })}${demoMode ? ` ${t('c_sample')}` : ''}`}>
         <button
           type="button"
           className="btn-line"
           onClick={() => {
-            download('pilgrims.csv', [['Code', 'Lead pilgrim', 'People', 'Darshan', 'Date', 'Time', 'Status'], ...rows.map((b) => [b.code, b.people[0].name, b.people.length, translate('en', b.type), b.date, formatHour('en', b.hour), STATUS[b.status].label])]);
-            toast(`Downloaded ${rows.length} rows.`);
+            download('pilgrims.csv', [['Code', 'Lead pilgrim', 'People', 'Darshan', 'Date', 'Time', 'Status'], ...rows.map((b) => [b.code, b.people[0].name, b.people.length, translate('en', b.type), b.date, formatHour('en', b.hour), translate('en', STATUS[b.status].key)])]);
+            toast(t('c_downloaded', { n: rows.length }));
           }}
         >
           <Download className="h-4 w-4" />
-          Download CSV
+          {t('c_csv')}
         </button>
       </PageHead>
 
       <div className="flex flex-wrap gap-3">
-        <input className="field max-w-sm" type="search" placeholder="Search by name or pass code" aria-label="Search by name or pass code" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select className="field !w-auto" aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-          <option value="all">Every status</option>
+        <input className="field max-w-sm" type="search" placeholder={t('c_search')} aria-label={t('c_search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <select className="field !w-auto" aria-label={t('c_filterStatus')} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+          <option value="all">{t('c_everyStatus')}</option>
           {(Object.keys(STATUS) as BookingStatus[]).map((s) => (
             <option key={s} value={s}>
-              {STATUS[s].label}
+              {t(STATUS[s].key)}
             </option>
           ))}
         </select>
@@ -71,9 +73,9 @@ export function Pilgrims() {
         <table className="w-full min-w-[40rem] text-sm">
           <thead>
             <tr className="border-b border-line text-left text-muted">
-              {['Pass', 'Lead pilgrim', 'Darshan', 'When', 'Status'].map((h) => (
+              {(['c_pass', 'c_lead', 'c_darshan', 'c_when', 'c_status'] as const).map((h) => (
                 <th key={h} className="px-4 py-3 font-semibold">
-                  {h}
+                  {t(h)}
                 </th>
               ))}
             </tr>
@@ -88,34 +90,34 @@ export function Pilgrims() {
                 </td>
                 <td className="px-4">
                   {b.people[0].name}
-                  {b.people.length > 1 && <span className="text-muted"> and {b.people.length - 1} more</span>}
+                  {b.people.length > 1 && <span className="text-muted"> {t('c_andMore', { n: b.people.length - 1 })}</span>}
                 </td>
-                <td className="px-4">{translate('en', b.type)}</td>
+                <td className="px-4">{t(b.type)}</td>
                 <td className="px-4 tabular-nums">
-                  {formatDay('en', parseKey(b.date))}, {formatHour('en', b.hour)}
+                  {day(parseKey(b.date))}, {hour(b.hour)}
                 </td>
                 <td className="px-4">
-                  <span className={`chip !py-0.5 ${STATUS[b.status].style}`}>{STATUS[b.status].label}</span>
+                  <span className={`chip !py-0.5 ${STATUS[b.status].style}`}>{t(STATUS[b.status].key)}</span>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {!rows.length && <p className="p-5 text-muted">No booking matches. Check the spelling or clear the filter.</p>}
+        {!rows.length && <p className="p-5 text-muted">{t('c_noMatch')}</p>}
       </div>
 
       <Dialog open={!!open} onClose={() => setOpen(null)} title={open?.code ?? ''}>
         {open && (
           <>
             <p className="font-semibold">
-              {translate('en', open.type)}, {formatDay('en', parseKey(open.date))}, {formatHour('en', open.hour)}, compartment {open.compartment}
+              {t(open.type)}, {day(parseKey(open.date))}, {hour(open.hour)}, {t('compartment', { n: open.compartment })}
             </p>
             <ul className="mt-3 divide-y divide-line border-y border-line">
               {open.people.map((p, i) => (
                 <li key={i} className="flex justify-between py-2">
                   <span>{p.name}</span>
                   <span className="text-muted">
-                    {p.age}, {p.gender === 'F' ? 'female' : p.gender === 'M' ? 'male' : 'other'}
+                    {p.age}, {t(GENDER[p.gender])}
                   </span>
                 </li>
               ))}
@@ -126,12 +128,12 @@ export function Pilgrims() {
                 className="btn-line mt-4 border-kumkum text-kumkum"
                 onClick={() => {
                   cancelBooking(open.id)
-                    .then(() => toast('Booking cancelled.'))
-                    .catch(reportEn);
+                    .then(() => toast(t('c_bookingCancelled')))
+                    .catch(report);
                   setOpen(null);
                 }}
               >
-                Cancel booking
+                {t('cancelPass')}
               </button>
             )}
           </>
@@ -142,6 +144,7 @@ export function Pilgrims() {
 }
 
 export function Reports() {
+  const { t, lang } = useT();
   const feedback = useDB((d) => d.feedback);
   const bookings = useDB((d) => d.bookings);
   const { demoMode } = useMeta();
@@ -164,22 +167,22 @@ export function Reports() {
 
   return (
     <div className="space-y-6">
-      <PageHead title="Reports" sub={`${demoMode ? 'Daily totals below are made-up sample figures.' : 'Daily totals count pilgrims admitted on passes.'} Feedback is what pilgrims sent.`}>
+      <PageHead title={t('c_reports')} sub={`${t(demoMode ? 'c_reportsDemo' : 'c_reportsLive')} ${t('c_feedbackNote')}`}>
         <button type="button" className="btn-line" onClick={() => download('daily-darshan.csv', [['Day', 'Pilgrims'], ...days.map((d) => [d.day, d.pilgrims])])}>
           <Download className="h-4 w-4" />
-          Download CSV
+          {t('c_csv')}
         </button>
       </PageHead>
 
       <section className="panel p-5">
-        <h2 className="font-display text-2xl">Darshan per day, last 14 days</h2>
+        <h2 className="font-display text-2xl">{t('c_perDay')}</h2>
         <div className="mt-3 h-72">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={days} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="rgb(var(--line))" strokeOpacity={0.45} vertical={false} />
               <XAxis dataKey="day" {...axis} />
               <YAxis {...axis} axisLine={false} allowDecimals={false} tickFormatter={(v: number) => (v >= 1000 ? `${v / 1000}k` : `${v}`)} />
-              <Tooltip {...tooltip} cursor={{ fill: 'rgb(var(--raised))' }} formatter={(v: number) => [formatNumber(v), 'Pilgrims']} />
+              <Tooltip {...tooltip} cursor={{ fill: 'rgb(var(--raised))' }} formatter={(v: number) => [formatNumber(v), t('c_pilgrims')]} />
               <Bar dataKey="pilgrims" fill="rgb(var(--gold))" radius={[4, 4, 0, 0]} maxBarSize={28} />
             </BarChart>
           </ResponsiveContainer>
@@ -188,18 +191,18 @@ export function Reports() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="panel p-5">
-          <h2 className="font-display text-2xl">Ratings</h2>
+          <h2 className="font-display text-2xl">{t('c_ratings')}</h2>
           <p className="mt-1 flex items-center gap-3">
             <Diya className="h-9 w-12" />
             <span className="font-display text-4xl">{average.toFixed(1)}</span>
-            <span className="text-muted">out of 5, from {feedback.length} replies</span>
+            <span className="text-muted">{t('c_outOf', { n: feedback.length })}</span>
           </p>
           <div className="mt-3 h-52">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={spread} layout="vertical" margin={{ top: 0, right: 16, left: -24, bottom: 0 }}>
                 <XAxis type="number" {...axis} axisLine={false} allowDecimals={false} />
                 <YAxis type="category" dataKey="rating" {...axis} />
-                <Tooltip {...tooltip} cursor={{ fill: 'rgb(var(--raised))' }} formatter={(v: number) => [v, 'Replies']} labelFormatter={(l) => `${l} lamps`} />
+                <Tooltip {...tooltip} cursor={{ fill: 'rgb(var(--raised))' }} formatter={(v: number) => [v, t('c_replies')]} labelFormatter={(l) => t('c_lamps', { n: l })} />
                 <Bar dataKey="count" fill="rgb(var(--gold))" radius={[0, 4, 4, 0]} maxBarSize={20} />
               </BarChart>
             </ResponsiveContainer>
@@ -207,14 +210,15 @@ export function Reports() {
         </section>
 
         <section className="panel p-5">
-          <h2 className="font-display text-2xl">What pilgrims said</h2>
+          <h2 className="font-display text-2xl">{t('c_said')}</h2>
           <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto">
             {feedback.map((f) => (
               <li key={f.id} className="py-3">
                 <p className="text-sm font-bold text-gold">
-                  {f.rating} of 5{f.tags.length ? `: ${f.tags.join(', ')}` : ''}
+                  {t('c_ratingOf', { n: f.rating })}
+                  {f.tags.length ? `: ${f.tags.map((tag) => tagText(lang, tag)).join(', ')}` : ''}
                 </p>
-                <p>{f.comment || 'No comment.'}</p>
+                <p>{f.comment || t('c_noComment')}</p>
               </li>
             ))}
           </ul>

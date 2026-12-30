@@ -176,73 +176,81 @@ export function nextBooking(owner: string) {
 const isQuestion = (text: string) =>
   /\?\s*$|^(how|what|where|when|which|why|who|is|are|am|can|could|should|would|will|do|does|did|has|have)\b|ఎక్కడ|ఎలా|ఎప్పుడు|कहाँ|कहां|कैसे|कब|क्या/i.test(text.trim());
 
-/** Voice and typed commands for the control room, in English. */
+// the control room's orders, in the three languages the screens come in
+const CAST = /^(?:(?:broadcast|announce)\b|ప్రకటించు|ప్రకటన(?: చేయి| చేయండి)?|घोषणा(?: करो| करें| कीजिए)?)\s*[:,]?\s*(.+)$/i;
+const GATE_WORD = /\bgates?\b|గేట్|गेट/i;
+const OPEN_GATE = /^open\b|తెరువు|తెరవండి|తెరవు|खोलो|खोलें|खोलिए|खोल दो/i;
+const CLOSE_GATE = /^close\b|మూసేయ|మూసివేయ|మూయండి|बंद करो|बंद करें|बंद कीजिए|बंद कर दो/i;
+const FESTIVAL =
+  /^(?:(?:turn|switch) (on|off) festival|festival(?: mode)? (on|off)|(?:turn|switch) festival(?: mode)? (on|off)|(enable|start|disable|stop|end) festival)|^(?:పండుగ మోడ్\s*(ఆన్|ఆఫ్)|उत्सव मोड\s*(चालू|बंद))/i;
+
+/** Voice and typed commands for the control room. */
 async function askAdmin(text: string): Promise<Reply> {
+  const lang = prefs.get().lang;
+  const t = (key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars);
   const s = db.get().settings;
   const stats = liveStats(Date.now(), s);
-  const wait = (patch = s) => formatDuration('en', waitNow('ssd', Date.now(), patch));
+  const wait = (patch = s) => formatDuration(lang, waitNow('ssd', Date.now(), patch));
 
   // only a plain order changes anything, and only after a yes; a question never does
   const order = isQuestion(text) ? '' : text.replace(/^(?:please|kindly|ok(?:ay)?|hey)[,\s]+/i, '');
-  const cast = order.match(/^(?:broadcast|announce)\b[:,]?\s*(.+)$/i);
+  const cast = order.match(CAST);
   if (cast) {
-    if (cast[1].length > 160) return { text: 'Keep an announcement under 160 characters.' };
+    if (cast[1].length > 160) return { text: t('h_keep160') };
     return {
-      text: `Send this to every pilgrim? "${cast[1]}"`,
+      text: t('h_sendAll', { text: cast[1] }),
       confirm: async () => {
         await broadcast({ text: cast[1] });
-        return 'Announcement sent to pilgrims.';
+        return t('h_sent');
       },
     };
   }
-  const gate = order.match(/^(open|close)\b.*\bgates?\b/i);
-  if (gate) {
-    const open = gate[1].toLowerCase() === 'open';
+  // English puts the verb first; Telugu and Hindi put it last
+  const open = OPEN_GATE.test(order);
+  if (GATE_WORD.test(order) && (open || CLOSE_GATE.test(order))) {
     // "open 4 gates" and "open gate 4" say how many should be open; otherwise it is one more or one fewer
-    const named = open ? order.match(/\b([1-6])\s+gates\b|\bgate\s+([1-6])\b/i) : null;
-    const gatesOpen = Math.min(6, Math.max(1, named ? Number(named[1] ?? named[2]) : s.gatesOpen + (open ? 1 : -1)));
-    if (gatesOpen === s.gatesOpen) return { text: `${gatesOpen} gates are open already.` };
+    const named = open ? order.match(/(?:^|\D)([1-6])(?!\d)/) : null;
+    const gatesOpen = Math.min(6, Math.max(1, named ? Number(named[1]) : s.gatesOpen + (open ? 1 : -1)));
+    if (gatesOpen === s.gatesOpen) return { text: t('h_gatesAlready', { n: gatesOpen }) };
     return {
-      text: `Have ${gatesOpen} gates open instead of ${s.gatesOpen}? Sarva Darshan wait would be about ${wait({ ...s, gatesOpen })}.`,
+      text: t('h_haveGates', { n: gatesOpen, m: s.gatesOpen, w: wait({ ...s, gatesOpen }) }),
       confirm: async () => {
         await updateSettings({ gatesOpen });
-        return `${gatesOpen} gates are open now.`;
+        return t('h_gatesNow', { n: gatesOpen });
       },
     };
   }
-  const mode = order.match(/^(?:(?:turn|switch) (on|off) festival|festival(?: mode)? (on|off)|(?:turn|switch) festival(?: mode)? (on|off)|(enable|start|disable|stop|end) festival)/i);
+  const mode = order.match(FESTIVAL);
   if (mode) {
-    const word = (mode[1] ?? mode[2] ?? mode[3] ?? mode[4]).toLowerCase();
-    const festival = ['on', 'enable', 'start'].includes(word);
-    if (festival === s.festival) return { text: `Festival mode is ${festival ? 'on' : 'off'} already.` };
+    const word = mode.slice(1).find(Boolean)!.toLowerCase();
+    const festival = ['on', 'enable', 'start', 'ఆన్', 'चालू'].includes(word);
+    if (festival === s.festival) return { text: t(festival ? 'h_festOnAlready' : 'h_festOffAlready') };
     return {
-      text: `Turn festival mode ${festival ? 'on' : 'off'}? Sarva Darshan wait would be about ${wait({ ...s, festival })}.`,
+      text: t(festival ? 'h_turnFestOn' : 'h_turnFestOff', { w: wait({ ...s, festival }) }),
       confirm: async () => {
         await updateSettings({ festival });
-        return `Festival mode is ${festival ? 'on' : 'off'}.`;
+        return t(festival ? 'h_festNowOn' : 'h_festNowOff');
       },
     };
   }
-  if (/festival/i.test(text)) return { text: `Festival mode is ${s.festival ? 'on' : 'off'}. Say "festival mode ${s.festival ? 'off' : 'on'}" to change it.` };
-  if (/\bgates?\b/i.test(text)) return { text: `${s.gatesOpen} gates are open. Say "open one more gate" or "close a gate" to change that.` };
-  const pages: [RegExp, string, string][] = [
-    [/alert|incident|emergenc/i, '/admin/alerts', `${db.get().alerts.filter((a) => a.status !== 'resolved').length} alerts need attention.`],
-    [/forecast|predict|tomorrow/i, '/admin/forecast', 'Opening the crowd forecast.'],
-    [/twin|simulat|what if/i, '/admin/twin', 'Opening the digital twin.'],
-    [/record|search|find pilgrim|bookings/i, '/admin/pilgrims', 'Opening pilgrim records.'],
-    [/staff|team|volunteer/i, '/admin/team', 'Opening the team.'],
-    [/report|feedback/i, '/admin/reports', 'Opening reports.'],
-    [/home|overview|command/i, '/admin', 'Opening the command centre.'],
+  if (/festival|పండుగ|उत्सव/i.test(text)) return { text: t(s.festival ? 'h_festOnSay' : 'h_festOffSay') };
+  if (GATE_WORD.test(text)) return { text: t('h_gatesSay', { n: s.gatesOpen }) };
+  const pages: [RegExp, string, Key][] = [
+    [/alert|incident|emergenc|హెచ్చరిక|अलर्ट/i, '/admin/alerts', 'h_alerts'],
+    [/forecast|predict|tomorrow|అంచనా|अनुमान/i, '/admin/forecast', 'h_forecast'],
+    [/twin|simulat|what if|ట్విన్|ट्विन/i, '/admin/twin', 'h_twin'],
+    [/record|search|find pilgrim|bookings|రికార్డు|బుకింగ్|रिकॉर्ड|बुकिंग/i, '/admin/pilgrims', 'h_records'],
+    [/staff|team|volunteer|బృందం|సిబ్బంది|टीम|कर्मचारी/i, '/admin/team', 'h_team'],
+    [/report|feedback|నివేదిక|అభిప్రాయ|रिपोर्ट/i, '/admin/reports', 'h_reports'],
+    [/home|overview|command|హోమ్|కమాండ్|होम|कमांड/i, '/admin', 'h_home'],
   ];
   const page = pages.find(([re]) => re.test(text));
-  if (page) return { text: page[2], go: page[1] };
-  if (/how many|crowd|wait|status|queue|pilgrim/i.test(text)) {
-    const flow = s.demoCrowd
-      ? `${formatNumber(stats.inQueue)} pilgrims are in the queue and about ${formatNumber(stats.perHour)} an hour reach darshan.`
-      : `${formatNumber(stats.inQueue)} pilgrims are counted inside and ${formatNumber(stats.perHour)} were admitted in the last hour.`;
-    return { text: `${flow} Sarva Darshan wait is ${wait()}.` };
+  if (page) return { text: t(page[2], { n: db.get().alerts.filter((a) => a.status !== 'resolved').length }), go: page[1] };
+  if (/how many|crowd|wait|status|queue|pilgrim|ఎంత|రద్దీ|క్యూ|భక్తు|వేచి|कितने|कितनी|भीड़|कतार|श्रद्धालु|प्रतीक्षा/i.test(text)) {
+    const counts = { n: formatNumber(stats.inQueue), m: formatNumber(stats.perHour), w: wait() };
+    return { text: t(s.demoCrowd ? 'h_flowDemo' : 'h_flowLive', counts) };
   }
-  return { text: 'Try "how many pilgrims", "open one more gate", "festival mode on" or "broadcast Water is available at every gate".', open: true };
+  return { text: t('h_try'), open: true };
 }
 
 export async function ask(raw: string): Promise<Reply> {
@@ -424,13 +432,11 @@ export async function ask(raw: string): Promise<Reply> {
   };
 }
 
-export const ADMIN_EXAMPLES = [
-  'How many pilgrims are waiting?',
-  'Open one more gate',
-  'Festival mode on',
-  'Show open alerts',
-  'Broadcast Water is available at every gate',
-];
+export const ADMIN_EXAMPLES: Record<Lang, string[]> = {
+  en: ['How many pilgrims are waiting?', 'Open one more gate', 'Festival mode on', 'Show open alerts', 'Broadcast Water is available at every gate'],
+  te: ['ఎంత మంది భక్తులు వేచి ఉన్నారు?', 'ఇంకో గేట్ తెరవండి', 'పండుగ మోడ్ ఆన్', 'హెచ్చరికలు చూపు', 'ప్రకటించు: ప్రతి గేట్ వద్ద నీరు ఉంది'],
+  hi: ['कितने श्रद्धालु इंतज़ार में हैं?', 'एक और गेट खोलें', 'उत्सव मोड चालू', 'अलर्ट दिखाओ', 'घोषणा: हर गेट पर पानी उपलब्ध है'],
+};
 
 export const EXAMPLES: Record<Lang, string[]> = {
   en: ['Book darshan for tomorrow', 'How long is the wait?', 'Show my pass', 'Where is the laddu counter?', 'What should I wear?'],

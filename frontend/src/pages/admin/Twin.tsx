@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { PageHead, Toggle, reportEn, toast } from '../../components/ui';
+import { PageHead, Toggle, report, toast } from '../../components/ui';
 import { updateSettings } from '../../lib/actions';
-import { formatDuration, formatHour, formatNumber, translate } from '../../lib/i18n';
+import { formatNumber, useT } from '../../lib/i18n';
 import { TYPES, crowd, dateKey, liveStats, waitNow } from '../../lib/sim';
 import { useDB, useNow, usePrefs } from '../../lib/store';
 import type { Settings, Tunable } from '../../lib/types';
@@ -38,6 +38,7 @@ function Slider({ label, value, min, max, step = 1, unit, onChange }: { label: s
 }
 
 export function Twin() {
+  const { t, hour, duration } = useT();
   const live = useDB((d) => d.settings);
   const { theme } = usePrefs();
   const now = useNow(10_000);
@@ -52,27 +53,27 @@ export function Twin() {
   const from = new Date(now);
   const current = project(start, live, from);
   const whatIf = project(start, draft, from);
-  const data = current.map((v, i) => ({ hour: i ? formatHour('en', (from.getHours() + i) % 24) : 'Now', current: v, whatIf: whatIf[i] }));
+  const data = current.map((v, i) => ({ hour: i ? hour((from.getHours() + i) % 24) : t('c_now'), current: v, whatIf: whatIf[i] }));
   const dirty = (Object.keys(edits) as (keyof Tunable)[]).some((key) => JSON.stringify(edits[key]) !== JSON.stringify(live[key]));
-  const total = TYPES.reduce((a, t) => a + draft.shares[t], 0);
+  const total = TYPES.reduce((a, type) => a + draft.shares[type], 0);
   // four round steps that clear the highest point of either line
   const peak = Math.max(1, ...current, ...whatIf);
   const rise = [1000, 2000, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 25000, 50000].find((v) => v * 4 >= peak) ?? Math.ceil(peak / 4);
 
   return (
     <div className="space-y-6">
-      <PageHead title="Digital twin" sub="Try a change on a copy of the queue before you make it on the real one." />
+      <PageHead title={t('c_twin')} sub={t('c_twinSub')} />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[22rem_1fr]">
         <section className="panel min-w-0 space-y-4 p-5">
-          <Slider label="Gates open" value={draft.gatesOpen} min={1} max={6} unit="gates" onChange={(gatesOpen) => change({ gatesOpen })} />
-          <Slider label="Darshan capacity" value={draft.throughput} min={2000} max={6000} step={100} unit="an hour" onChange={(throughput) => change({ throughput })} />
-          <Slider label="Pilgrims arriving" value={draft.arrivals} min={1500} max={7000} step={100} unit="an hour" onChange={(arrivals) => change({ arrivals })} />
-          <Toggle on={draft.festival} onChange={(festival) => change({ festival })} label="Festival crowd" />
+          <Slider label={t('c_gatesOpen')} value={draft.gatesOpen} min={1} max={6} unit={t('c_gatesUnit')} onChange={(gatesOpen) => change({ gatesOpen })} />
+          <Slider label={t('c_capacityShort')} value={draft.throughput} min={2000} max={6000} step={100} unit={t('c_anHour')} onChange={(throughput) => change({ throughput })} />
+          <Slider label={t('c_arriving')} value={draft.arrivals} min={1500} max={7000} step={100} unit={t('c_anHour')} onChange={(arrivals) => change({ arrivals })} />
+          <Toggle on={draft.festival} onChange={(festival) => change({ festival })} label={t('c_festivalCrowd')} />
           <div className="border-t border-line pt-4">
-            <p className="font-semibold">Share of darshan capacity</p>
-            <p className={`mb-2 text-sm ${total === 100 ? 'text-muted' : 'text-kumkum'}`}>{total === 100 ? 'Adds up to 100%.' : `Adds up to ${total}%. Make it 100% before applying.`}</p>
-            {TYPES.map((t) => (
-              <Slider key={t} label={translate('en', t)} value={draft.shares[t]} min={5} max={70} unit="%" onChange={(v) => change({ shares: { ...draft.shares, [t]: v } })} />
+            <p className="font-semibold">{t('c_share')}</p>
+            <p className={`mb-2 text-sm ${total === 100 ? 'text-muted' : 'text-kumkum'}`}>{total === 100 ? t('c_adds100') : t('c_addsNot', { n: total })}</p>
+            {TYPES.map((type) => (
+              <Slider key={type} label={t(type)} value={draft.shares[type]} min={5} max={70} unit="%" onChange={(v) => change({ shares: { ...draft.shares, [type]: v } })} />
             ))}
           </div>
           <div className="flex gap-2">
@@ -84,32 +85,32 @@ export function Twin() {
                 updateSettings(edits)
                   .then(() => {
                     setEdits({});
-                    toast('The live queue now uses these settings.');
+                    toast(t('c_twinApplied'));
                   })
-                  .catch(reportEn);
+                  .catch(report);
               }}
             >
-              Apply to live queue
+              {t('c_applyLive')}
             </button>
             <button type="button" className="btn-line" disabled={!dirty} onClick={() => setEdits({})}>
-              Undo
+              {t('c_undo')}
             </button>
           </div>
         </section>
 
         <section className="min-w-0 space-y-6">
           <div className="panel p-5">
-            <h2 className="font-display text-2xl">Queue over the next 12 hours</h2>
+            <h2 className="font-display text-2xl">{t('c_next12')}</h2>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
               <span className="flex items-center gap-2">
                 <span className="h-0.5 w-6" style={{ background: nowColour }} />
-                Current settings
+                {t('c_current')}
               </span>
               <span className="flex items-center gap-2">
                 <span className="w-6 border-t-2 border-dashed" style={{ borderColor: whatIfColour }} />
-                Your change
+                {t('c_yourChange')}
               </span>
-              {!dirty && <span className="ml-auto text-muted">The lines match until you move a slider.</span>}
+              {!dirty && <span className="ml-auto text-muted">{t('c_linesMatch')}</span>}
             </div>
             <div className="mt-3 h-72">
               <ResponsiveContainer width="100%" height="100%">
@@ -117,37 +118,37 @@ export function Twin() {
                   <CartesianGrid stroke="rgb(var(--line))" strokeOpacity={0.45} vertical={false} />
                   <XAxis dataKey="hour" {...axis} interval={1} />
                   <YAxis {...axis} axisLine={false} domain={[0, rise * 4]} ticks={[0, 1, 2, 3, 4].map((i) => i * rise)} tickFormatter={(v: number) => `${v / 1000}k`} />
-                  <Tooltip {...tooltip} formatter={(v: number, name: string) => [`${formatNumber(v)} pilgrims`, name]} />
-                  <Line type="monotone" name="Current settings" dataKey="current" stroke={nowColour} strokeWidth={2} dot={false} activeDot={{ r: 5 }} />
-                  <Line type="monotone" name="Your change" dataKey="whatIf" stroke={whatIfColour} strokeWidth={2} strokeDasharray="7 5" dot={false} activeDot={{ r: 5 }} />
+                  <Tooltip {...tooltip} formatter={(v: number, name: string) => [t('c_pilgrimsN', { n: formatNumber(v) }), name]} />
+                  <Line type="monotone" name={t('c_current')} dataKey="current" stroke={nowColour} strokeWidth={2} dot={false} activeDot={{ r: 5 }} />
+                  <Line type="monotone" name={t('c_yourChange')} dataKey="whatIf" stroke={whatIfColour} strokeWidth={2} strokeDasharray="7 5" dot={false} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="panel overflow-x-auto p-5" tabIndex={0} role="region" aria-label="Wait right now">
+          <div className="panel overflow-x-auto p-5" tabIndex={0} role="region" aria-label={t('c_waitNow')}>
             <table className="w-full min-w-[24rem]">
-              <caption className="mb-2 text-left font-display text-2xl">Wait right now</caption>
+              <caption className="mb-2 text-left font-display text-2xl">{t('c_waitNow')}</caption>
               <thead>
                 <tr className="border-b border-line text-left text-sm text-muted">
-                  <th className="py-2 font-semibold">Darshan</th>
-                  <th className="py-2 font-semibold">Current</th>
-                  <th className="py-2 font-semibold">Your change</th>
+                  <th className="py-2 font-semibold">{t('c_darshan')}</th>
+                  <th className="py-2 font-semibold">{t('c_currentCol')}</th>
+                  <th className="py-2 font-semibold">{t('c_yourChange')}</th>
                 </tr>
               </thead>
               <tbody>
-                {TYPES.map((t) => {
-                  const a = waitNow(t, now, live);
-                  const b = waitNow(t, now, draft);
+                {TYPES.map((type) => {
+                  const a = waitNow(type, now, live);
+                  const b = waitNow(type, now, draft);
                   return (
-                    <tr key={t} className="border-b border-line/50">
+                    <tr key={type} className="border-b border-line/50">
                       <th scope="row" className="py-2 text-left font-semibold">
-                        {translate('en', t)}
+                        {t(type)}
                       </th>
-                      <td className="tabular-nums">{formatDuration('en', a)}</td>
+                      <td className="tabular-nums">{duration(a)}</td>
                       <td className={`font-bold tabular-nums ${b < a ? 'text-tulasi' : b > a ? 'text-kumkum' : ''}`}>
-                        {formatDuration('en', b)}
-                        {b !== a && <span className="ml-2 text-sm font-semibold">{b < a ? 'shorter' : 'longer'}</span>}
+                        {duration(b)}
+                        {b !== a && <span className="ml-2 text-sm font-semibold">{t(b < a ? 'c_shorter' : 'c_longer')}</span>}
                       </td>
                     </tr>
                   );

@@ -90,7 +90,7 @@ export function Companion() {
   const { t, lang } = useT();
   const navigate = useNavigate();
   const admin = me?.role === 'admin';
-  const examples = admin ? ADMIN_EXAMPLES : EXAMPLES[lang];
+  const examples = (admin ? ADMIN_EXAMPLES : EXAMPLES)[lang];
   // a panel left open does not come back after signing out
   useEffect(() => () => setHelper('none'), []);
 
@@ -98,7 +98,7 @@ export function Companion() {
   const run = async (text: string) => {
     const earlier = messages.map((m) => ({ who: m.from, text: m.text }));
     setMessages((m) => [...m, { from: 'me', text }]);
-    let reply: Reply = await ask(text).catch((e) => ({ text: errorText(admin ? 'en' : prefs.get().lang, e) }));
+    let reply: Reply = await ask(text).catch((e) => ({ text: errorText(prefs.get().lang, e) }));
     if (reply.open) {
       // the app's own line stays if the AI is off, busy or unreachable
       setThinking(true);
@@ -114,8 +114,8 @@ export function Companion() {
   /** Carry out, or drop, a change that was waiting for an answer. */
   const answer = async (reply: Reply, yes: boolean) => {
     setMessages((m) => m.map((x) => (x.reply === reply ? { ...x, answered: true } : x)));
-    const lang = admin ? 'en' : prefs.get().lang;
-    const text = yes ? await reply.confirm!().catch((e) => errorText(lang, e)) : 'OK, nothing was changed.';
+    const lang = prefs.get().lang;
+    const text = yes ? await reply.confirm!().catch((e) => errorText(lang, e)) : translate(lang, 'h_nothingChanged');
     setMessages((m) => [...m, { from: 'bot', text }]);
     if (prefs.get().speak) speak(text, lang);
     return text;
@@ -135,7 +135,7 @@ export function Companion() {
           admin={admin}
           onSend={async (text) => {
             const reply = await run(text);
-            if (prefs.get().speak) speak(reply.text, admin ? 'en' : prefs.get().lang);
+            if (prefs.get().speak) speak(reply.text, prefs.get().lang);
             // step aside when a screen opens, after a moment to read the reply on wide screens
             if (reply.sos) setPanel('none');
             else if (reply.go && !reply.button) window.setTimeout(() => setPanel('none'), window.innerWidth < 1024 ? 0 : 1400);
@@ -173,7 +173,7 @@ function Chat({
   onClose: () => void;
 }) {
   const { t } = useT();
-  const hint = admin ? 'Type a control room command' : t('ask');
+  const hint = t(admin ? 'h_hint' : 'ask');
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -299,7 +299,7 @@ function Voice({
     const r = await run(text);
     setBusy(false);
     setReply(r);
-    speak(r.text, admin ? 'en' : prefs.get().lang);
+    speak(r.text, prefs.get().lang);
     if (r.sos) onClose();
     else if (r.go && !r.button) timer.current = window.setTimeout(onClose, 1800);
   };
@@ -315,7 +315,7 @@ function Voice({
     setHeard('');
     setReply(null);
     setListening(true);
-    stop.current = listen(admin ? 'en' : lang, {
+    stop.current = listen(lang, {
       text: (value, final) => {
         setHeard(value);
         if (final) handle(value);

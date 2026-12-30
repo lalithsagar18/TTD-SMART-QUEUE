@@ -161,13 +161,14 @@ export function PilgrimShell() {
   );
 }
 
-const STAFF_NAV = [
-  { to: '/staff', label: 'Gate', Icon: ScanLine },
-  { to: '/staff/history', label: 'Scan history', Icon: History },
+const STAFF_NAV: { to: string; key: Key; Icon: typeof Home }[] = [
+  { to: '/staff', key: 's_gate', Icon: ScanLine },
+  { to: '/staff/history', key: 'gate_history', Icon: History },
 ];
 
 export function StaffShell() {
   const session = useGuard('staff');
+  const { t } = useT();
   if (!session) return <Navigate to="/login" replace />;
   return (
     <div className="min-h-screen">
@@ -177,23 +178,24 @@ export function StaffShell() {
           <div className="flex items-center gap-3">
             <Namam />
             <div>
-              <p className="font-display text-lg leading-tight">Gate seva</p>
+              <p className="font-display text-lg leading-tight">{t('s_gateSeva')}</p>
               <p className="text-xs text-muted">
                 {session.name}, {session.id}
               </p>
             </div>
           </div>
           <nav className="flex gap-1">
-            {STAFF_NAV.map(({ to, label, Icon }) => (
+            {STAFF_NAV.map(({ to, key, Icon }) => (
               <NavLink key={to} to={to} end className={({ isActive }) => `flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${isActive ? 'bg-raised text-gold' : 'text-muted'}`}>
                 <Icon className="h-4 w-4" />
-                {label}
+                {t(key)}
               </NavLink>
             ))}
           </nav>
           <div className="flex gap-2">
+            <LangSelect className="!px-2" />
             <ThemeButton />
-            <SignOut label="Sign out" />
+            <SignOut label={t('signOut')} />
           </div>
         </div>
       </header>
@@ -204,15 +206,15 @@ export function StaffShell() {
   );
 }
 
-const ADMIN_NAV = [
-  { to: '/admin', label: 'Command centre', Icon: Activity },
-  { to: '/admin/forecast', label: 'Forecast', Icon: TrendingUp },
-  { to: '/admin/twin', label: 'Digital twin', Icon: Boxes },
-  { to: '/admin/alerts', label: 'Alerts', Icon: AlarmClock },
-  { to: '/admin/pilgrims', label: 'Pilgrims', Icon: QrCode },
-  { to: '/admin/team', label: 'Team', Icon: Users },
-  { to: '/admin/reports', label: 'Reports', Icon: BarChart3 },
-  { to: '/admin/settings', label: 'Settings', Icon: Settings },
+const ADMIN_NAV: { to: string; key: Key; Icon: typeof Home }[] = [
+  { to: '/admin', key: 'c_command', Icon: Activity },
+  { to: '/admin/forecast', key: 'c_forecast', Icon: TrendingUp },
+  { to: '/admin/twin', key: 'c_twin', Icon: Boxes },
+  { to: '/admin/alerts', key: 'c_alerts', Icon: AlarmClock },
+  { to: '/admin/pilgrims', key: 'c_pilgrims', Icon: QrCode },
+  { to: '/admin/team', key: 'c_team', Icon: Users },
+  { to: '/admin/reports', key: 'c_reports', Icon: BarChart3 },
+  { to: '/admin/settings', key: 'settings', Icon: Settings },
 ];
 
 export function AdminShell() {
@@ -220,28 +222,30 @@ export function AdminShell() {
   const open = useDB((d) => d.alerts).filter((a) => a.status === 'open').length;
   const { demoMode } = useMeta();
   const { pathname } = useLocation();
+  const { t } = useT();
   if (!session) return <Navigate to="/login" replace />;
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[15rem_1fr]">
       <SkipLink />
       <aside className="border-b border-line/60 bg-surface/60 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
-        <div className="flex items-center justify-between gap-3 px-4 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div className="flex items-center gap-3">
             <Namam />
             <div>
-              <p className="font-display leading-tight">Control room</p>
+              <p className="font-display leading-tight">{t('control')}</p>
               <p className="text-xs text-muted">{session.id}</p>
             </div>
           </div>
           <div className="flex gap-1 lg:hidden">
             <HelperButtons labelClass="hidden" />
+            <LangSelect className="!px-2" />
             <ThemeButton />
-            <SignOut label="Sign out" />
+            <SignOut label={t('signOut')} />
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 lg:flex-col lg:overflow-visible" aria-label="Control room">
-          {ADMIN_NAV.map(({ to, label, Icon }) => (
+        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 lg:flex-col lg:overflow-visible" aria-label={t('control')}>
+          {ADMIN_NAV.map(({ to, key, Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -251,22 +255,23 @@ export function AdminShell() {
               }
             >
               <Icon className="h-4 w-4" />
-              {label}
+              {t(key)}
               {to === '/admin/alerts' && open > 0 && <span className="ml-auto rounded-full bg-kumkumfill px-2 text-xs font-bold text-white">{open}</span>}
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto hidden items-center justify-between gap-2 p-3 lg:flex">
+        <div className="mt-auto hidden flex-wrap items-center justify-between gap-2 p-3 lg:flex">
           <HelperButtons labelClass="hidden" />
           <div className="flex gap-1">
+            <LangSelect className="!px-2" />
             <ThemeButton />
-            <SignOut label="Sign out" />
+            <SignOut label={t('signOut')} />
           </div>
         </div>
       </aside>
       <main key={pathname} id="main" tabIndex={-1} className="rise min-w-0 px-4 py-6 lg:px-8">
         <Outlet />
-        <p className="mt-10 text-sm text-muted">{demoMode ? 'Concept demo with made-up data. Not an official TTD system.' : 'Concept build. Not an official TTD system.'}</p>
+        <p className="mt-10 text-sm text-muted">{t(demoMode ? 'c_footDemo' : 'c_footLive')}</p>
       </main>
       <Companion />
     </div>

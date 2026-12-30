@@ -29,9 +29,8 @@ export function toast(text: string, tone: Toast['tone'] = 'ok') {
   window.setTimeout(() => update({ toasts: ui.toasts.filter((t) => t.id !== id) }), 4200);
 }
 
-/** Tell the person why something they did failed. Staff and control room screens are in English. */
+/** Tell the person why something they did failed, in their language. */
 export const report = (error: unknown) => toast(errorText(prefs.get().lang, error), 'bad');
-export const reportEn = (error: unknown) => toast(errorText('en', error), 'bad');
 
 export function Toasts() {
   const { toasts } = useUI();

@@ -3,7 +3,7 @@
  * stretched, so dots bunch up exactly where the crowd does.
  */
 import { useEffect, useRef } from 'react';
-import { translate, type Key } from '../lib/i18n';
+import { useT, type Key } from '../lib/i18n';
 import { clamp, stations } from '../lib/sim';
 import { useDB, useNow, usePrefs } from '../lib/store';
 import type { ZoneId } from '../lib/types';
@@ -11,6 +11,7 @@ import type { ZoneId } from '../lib/types';
 export const stressColour = (s: number) => (s > 0.85 ? 'text-kumkum' : s > 0.6 ? 'text-gold' : 'text-tulasi');
 
 export function LiveRiver({ picked, onPick }: { picked: ZoneId; onPick: (z: ZoneId) => void }) {
+  const { t } = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const settings = useDB((d) => d.settings);
   const { theme } = usePrefs();
@@ -90,7 +91,7 @@ export function LiveRiver({ picked, onPick }: { picked: ZoneId; onPick: (z: Zone
               className={`rounded-xl border px-1 py-2 text-center transition ${picked === zone ? 'border-gold bg-raised' : 'border-transparent hover:border-line'}`}
             >
               <span className={`block font-display text-2xl ${stressColour(stress)}`}>{Math.round(stress * 100)}%</span>
-              <span className="block text-xs font-semibold leading-tight text-muted">{translate('en', `z_${zone}` as Key)}</span>
+              <span className="block text-xs font-semibold leading-tight text-muted">{t(`z_${zone}` as Key)}</span>
             </button>
           ))}
         </div>

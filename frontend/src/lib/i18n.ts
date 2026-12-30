@@ -3,11 +3,13 @@ import { ApiError } from './api';
 import { usePrefs } from './store';
 import type { Lang } from './types';
 import { parseKey } from './sim';
+import { CONTROL } from './words-control';
 import { WORK } from './words-work';
 
 /** key: [English, Telugu, Hindi] */
 const S = {
   ...WORK,
+  ...CONTROL,
   appName: ['TTD Smart Queue', 'TTD స్మార్ట్ క్యూ', 'TTD स्मार्ट कतार'],
   tagline: ['Seven hills, one calm queue', 'ఏడు కొండలు, ఒకే ప్రశాంత క్యూ', 'सात पहाड़ियाँ, एक शांत कतार'],
   notOfficial: ['Concept demo. Not an official TTD service.', 'ఇది నమూనా డెమో మాత్రమే. TTD అధికారిక సేవ కాదు.', 'यह केवल डेमो है। टीटीडी की आधिकारिक सेवा नहीं।'],
@@ -329,6 +331,46 @@ export const PRESETS = ['water', 'children', 'compartments', 'dress', 'wheelchai
 export function announcementText(lang: Lang, a: { text: string; preset?: string; te?: string; hi?: string }) {
   if (a.preset && `pre_${a.preset}` in S) return translate(lang, `pre_${a.preset}` as Key);
   return (lang === 'te' && a.te) || (lang === 'hi' && a.hi) || a.text;
+}
+
+// what the server writes in English, matched back to words the reader's language has
+const AUDIT: Record<string, Key> = {
+  'Changed queue settings': 'a_settings',
+  'Restored normal settings': 'a_restored',
+  'Raised an alert': 'a_raised',
+  'Updated an alert': 'a_updated',
+  'Sent an announcement': 'a_announced',
+  'Changed the team': 'a_team',
+  'Reset the demo data': 'a_reset',
+  'Cancelled a booking': 'a_cancelled',
+};
+const DUTIES: Record<string, Key> = {
+  'Gate verification': 'd_gate',
+  'Compartment care': 'd_comp',
+  'Water and food': 'd_water',
+  Medical: 'd_medical',
+  'Queue lines': 'd_lines',
+  'Help desk': 'd_help',
+  Security: 'd_security',
+  'Laddu counters': 'd_laddu',
+};
+const TAG_WORDS: Record<string, Key> = {
+  'Short wait': 'tagWait',
+  'Kind volunteers': 'tagSevaks',
+  'Clean compartments': 'tagClean',
+  'Drinking water': 'tagWater',
+  Toilets: 'tagToilets',
+  Crowding: 'tagCrowd',
+};
+const known = (words: Record<string, Key>, lang: Lang, text: string) => (words[text] ? translate(lang, words[text]) : text);
+export const auditText = (lang: Lang, action: string) => known(AUDIT, lang, action);
+export const dutyText = (lang: Lang, duty: string) => known(DUTIES, lang, duty);
+export const tagText = (lang: Lang, tag: string) => known(TAG_WORDS, lang, tag);
+
+/** An alert in the reader's language when the system wrote it; typed ones stay as typed. */
+export function alertText(lang: Lang, a: { title: string; code?: string; subject?: string }) {
+  const key = `al_${a.code}` as Key;
+  return a.code && key in S ? translate(lang, key, { name: a.subject ?? '' }) : a.title;
 }
 
 /** The gate's answer in the reader's language. `note` is the server's English, used if the reason is new. */
