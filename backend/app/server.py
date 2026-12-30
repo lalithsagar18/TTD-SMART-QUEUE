@@ -9,21 +9,23 @@ from contextlib import asynccontextmanager
 from alembic import command
 from alembic.config import Config as AlembicConfig
 from fastapi import Depends, FastAPI, Request, WebSocket
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.datastructures import MutableHeaders, QueryParams
 
 from . import assistant, clock
 from .api import admin, auth, checkin, helper, pilgrim, staff
 from .config import BACKEND_DIR, Config
 from .db import make_engine, setup_lock
-from .deps import device_of, get_config, get_db, optional_account
+from .deps import device_of, get_db, signed_in
 from .errors import ApiError
 from .limits import BodyLimit, RateLimiter
 from .live import Hub
-from .models import Account, QueueSettings
+from .models import QueueSettings
 from .security import keyed_hash
 from .seed import ensure_base
 from .state import snapshot
@@ -38,6 +40,39 @@ PAGE_POLICY = (
     "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
+
+
+class SafeHeaders:
+    """Adds the security headers to every answer, and turns away addresses the database cannot take.
+
+    Written as plain ASGI: it sits in front of every poll, and the decorator kind costs as much as the poll.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        api = scope["path"].startswith("/api/")
+
+        async def with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                headers["Referrer-Policy"] = "same-origin"
+                headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
+                if api:
+                    headers["Cache-Control"] = "no-store"
+            await send(message)
+
+        # a NUL character in an address would reach the database, which refuses it with a crash
+        query = QueryParams(scope["query_string"]).values()
+        if "\x00" in scope["path"] or any("\x00" in value for value in query):
+            refusal = {"detail": {"code": "invalid", "message": "That address is not valid."}}
+            return await JSONResponse(refusal, status_code=400)(scope, receive, with_headers)
+        await self.app(scope, receive, with_headers)
 
 
 def migrate(database_url: str) -> None:
@@ -78,20 +113,7 @@ def create_app(config: Config) -> FastAPI:
 
     app.add_middleware(BodyLimit, limit=MAX_BODY)
 
-    @app.middleware("http")
-    async def guard(request: Request, call_next):
-        # a NUL character in an address would reach the database, which refuses it with a crash
-        if "\x00" in request.url.path or any("\x00" in value for value in request.query_params.values()):
-            response = JSONResponse({"detail": {"code": "invalid", "message": "That address is not valid."}}, status_code=400)
-        else:
-            response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "same-origin"
-        response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
-        if request.url.path.startswith("/api/"):
-            response.headers["Cache-Control"] = "no-store"
-        return response
+    app.add_middleware(SafeHeaders)
 
     @app.exception_handler(ApiError)
     async def api_error(_request: Request, error: ApiError):
@@ -112,21 +134,22 @@ def create_app(config: Config) -> FastAPI:
         db.execute(text("SELECT 1"))  # healthy only if the database answers too
         return {"status": "ok", "demo": config.demo_mode, "helper": app.state.helper is not None}
 
+    def read_state(request: Request) -> Response:
+        with sessions() as db:
+            account = signed_in(request, db, config)  # the connection stays: this is all one trip
+            # screens ask every few seconds; answer "nothing new" without reading everything again.
+            # The minute is in the tag because waits and pass times move on by themselves.
+            revision = db.scalar(select(QueueSettings.revision).where(QueueSettings.id == 1))
+            who = f"{account.id if account else ''}:{device_of(request) or ''}"
+            tag = '"' + keyed_hash(config.secret_key, f"{revision}:{clock.now_ms() // 60_000}:{who}")[:24] + '"'
+            if request.headers.get("if-none-match", "").removeprefix("W/") == tag:
+                return Response(status_code=304, headers={"ETag": tag})
+            return JSONResponse(snapshot(db, config, account, device_of(request)), headers={"ETag": tag})
+
     @app.get("/api/state", tags=["state"])
-    def state(
-        request: Request,
-        account: Account | None = Depends(optional_account),
-        db: Session = Depends(get_db),
-        settings: Config = Depends(get_config),
-    ):
-        # screens ask every few seconds; answer "nothing new" without reading everything again.
-        # The minute is in the tag because waits and pass times move on by themselves.
-        revision = db.scalar(select(QueueSettings.revision).where(QueueSettings.id == 1))
-        who = f"{account.id if account else ''}:{device_of(request) or ''}"
-        tag = '"' + keyed_hash(settings.secret_key, f"{revision}:{clock.now_ms() // 60_000}:{who}")[:24] + '"'
-        if request.headers.get("if-none-match", "").removeprefix("W/") == tag:
-            return Response(status_code=304, headers={"ETag": tag})
-        return JSONResponse(snapshot(db, settings, account, device_of(request)), headers={"ETag": tag})
+    async def state(request: Request):
+        # one trip to a worker thread for the whole poll, the most frequent request there is
+        return await run_in_threadpool(read_state, request)
 
     @app.websocket("/api/live")
     async def live(socket: WebSocket):

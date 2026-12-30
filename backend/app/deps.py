@@ -79,9 +79,7 @@ def start_session(db: Session, config: Config, account: Account, device_key: str
     return token
 
 
-def optional_account(
-    request: Request, db: Session = Depends(get_db), config: Config = Depends(get_config)
-) -> Account | None:
+def signed_in(request: Request, db: Session, config: Config) -> Account | None:
     """None without a token; an error for a token that no longer works, so the screen signs out."""
     token = bearer(request)
     if token is None:
@@ -91,6 +89,17 @@ def optional_account(
         raise ApiError(401, "signed_out", "Your sign-in has ended. Sign in again.")
     account, session = found
     request.state.device = session.device
+    return account
+
+
+def optional_account(
+    request: Request, db: Session = Depends(get_db), config: Config = Depends(get_config)
+) -> Account | None:
+    """`signed_in` for routes that take it as a dependency."""
+    account = signed_in(request, db, config)
+    # Give the database connection back before the route waits for a free worker. Requests that keep one
+    # while they wait can take every connection, and then none of them can move.
+    db.commit()
     return account
 
 

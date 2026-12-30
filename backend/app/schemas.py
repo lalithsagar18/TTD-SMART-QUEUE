@@ -188,13 +188,3 @@ class SettingsPatch(Body):
 class TeamPatch(Body):
     zone: Zone | None = None
     onDuty: bool | None = None
-
-
-class ChatTurn(Body):
-    role: Literal["user", "assistant"]
-    text: str = Field(min_length=1, max_length=1500)
-
-
-class ChatIn(Body):
-    messages: list[ChatTurn] = Field(min_length=1, max_length=12)
-    lang: Literal["en", "te", "hi"] = "en"

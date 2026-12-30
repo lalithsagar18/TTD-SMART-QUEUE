@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import threading
+from contextlib import nullcontext
 
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
@@ -19,17 +20,21 @@ class RateLimiter:
 
     def __init__(self, postgres: bool) -> None:
         self._postgres = postgres
-        self._lock = threading.Lock()
+        # SQLite has no advisory locks, so one lock for the whole process keeps check-and-count together
+        # there. Postgres locks each key by itself, so different people never wait for one another
+        self._lock = nullcontext() if postgres else threading.Lock()
 
     def hit(self, db: Session, key: str, limit: int, window: float) -> int:
         """Count one try against `key`, or refuse if it has had `limit` in the last `window` seconds.
 
-        Checking and counting happen under one lock, so tries sent all at once cannot slip past.
+        Checking and counting happen under a lock on the key, so tries sent all at once cannot slip past.
         This commits, so call it before writing anything else.
         """
         key = key[:120]
+        if not self._postgres:
+            db.commit()  # wait for the lock holding nothing: whoever has the lock needs a connection
         with self._lock:
-            if self._postgres:  # other copies of the server queue here too
+            if self._postgres:  # one queue per key, shared with every copy of the server
                 db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": key})
             now = clock.now_ms()
             since = now - int(window * 1000)
