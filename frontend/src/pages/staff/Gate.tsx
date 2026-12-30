@@ -5,7 +5,7 @@ import { verifyPass, type GateReply } from '../../lib/actions';
 import { ApiError } from '../../lib/api';
 import { chime } from '../../lib/audio';
 import { gateText, useT } from '../../lib/i18n';
-import { checkOffline, kept, prepareOffline, reportOffline } from '../../lib/offlineGate';
+import { checkOffline, kept, prepareOffline, rememberUsed, reportOffline } from '../../lib/offlineGate';
 import { dateKey } from '../../lib/sim';
 import { useDB, useMeta } from '../../lib/store';
 
@@ -113,6 +113,7 @@ export function Gate() {
     try {
       if (noNetwork) return await checkHere(value);
       const r = await verifyPass(value, gate, confirmed);
+      if (r.booking && ['admit', 'used', 'completed'].includes(r.reason)) rememberUsed(r.booking.code);
       show({
         ...r,
         code: r.booking?.code ?? value.slice(0, 40),

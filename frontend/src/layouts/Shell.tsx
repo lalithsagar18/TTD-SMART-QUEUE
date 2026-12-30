@@ -80,13 +80,13 @@ export function PilgrimShell() {
     <div className="min-h-screen pb-24 lg:pb-8">
       <SkipLink />
       <header className="sticky top-0 z-30 border-b border-line/60 bg-bg/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 min-[360px]:px-4">
           <Link to="/pilgrim" className="flex items-center gap-2.5" aria-label={t('appName')}>
             <Namam />
             <span className="hidden font-display text-lg sm:inline">{t('appName')}</span>
           </Link>
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <button type="button" className="btn !min-h-[2.5rem] bg-kumkumfill !px-3.5 text-white hover:brightness-110" onClick={() => setSOS(true)}>
+            <button type="button" className="btn !min-h-[2.5rem] bg-kumkumfill !px-2.5 text-white hover:brightness-110 min-[360px]:!px-3.5" onClick={() => setSOS(true)}>
               <Siren className="h-4 w-4" />
               <span className="hidden md:inline">{t('sos')}</span>
               <span className="md:hidden">SOS</span>
@@ -94,7 +94,10 @@ export function PilgrimShell() {
             {/* on phones the voice button lives inside the helper */}
             <HelperButtons voiceClass="!hidden sm:!inline-flex" />
             <LangSelect className="!px-2" />
-            <ThemeButton />
+            {/* the narrowest phones have no room; the look is also in Settings */}
+            <span className="hidden min-[360px]:inline-flex">
+              <ThemeButton />
+            </span>
             <span className="hidden sm:inline-flex">
               <SignOut label={t('signOut')} />
             </span>

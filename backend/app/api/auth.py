@@ -27,8 +27,11 @@ OTP_WINDOW_MS = 10 * 60_000
 OTP_PER_CALLER = 5  # codes one caller can ask for one number
 OTP_PER_NUMBER = 15  # codes all callers together can ask for one number
 OTP_ATTEMPTS = 5
-OTP_PER_DAY = 30  # codes one number can be sent in a day, which caps how often it can be guessed at
-VERIFY_PER_CALLER = 60  # codes one caller can try in ten minutes, across all numbers
+# daily caps keep a code from being guessed at for long. Counted per caller first, so one caller cannot
+# use up a number's codes and keep its owner out
+OTP_PER_DAY = 10  # codes one caller can ask for one number in a day
+OTP_PER_DAY_ALL = 100  # codes all callers together can ask for one number in a day
+VERIFY_PER_CALLER = 300  # tries at a code by one caller in ten minutes; many phones can share an address
 
 
 def _otp_hash(config: Config, mobile: str, code: str) -> str:
@@ -41,7 +44,8 @@ def request_otp(body: OtpRequest, request: Request, db: Session = Depends(get_db
     limiter.hit(db, f"otp-ip:{ip}", 30, 600)
     # counted per caller too, so one person cannot use up a number's codes and keep its owner out
     limiter.hit(db, f"otp:{ip}:{body.mobile}", OTP_PER_CALLER, 600)
-    limiter.hit(db, f"otp-day:{body.mobile}", OTP_PER_DAY, 86_400)
+    limiter.hit(db, f"otp-day:{ip}:{body.mobile}", OTP_PER_DAY, 86_400)
+    limiter.hit(db, f"otp-day:{body.mobile}", OTP_PER_DAY_ALL, 86_400)
     now = clock.now_ms()
     db.query(OtpCode).filter(OtpCode.created_at < now - 24 * 3_600_000).delete()
     recent = db.scalar(

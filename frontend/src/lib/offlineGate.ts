@@ -57,6 +57,12 @@ function save(next: Kept) {
   }
 }
 
+/** A pass the server has just dealt with is refused here too, if the network drops before the next update. */
+export function rememberUsed(code: string) {
+  const now = kept();
+  if (!now.used.includes(code)) save({ ...now, used: [...now.used, code] });
+}
+
 /** Fetches the key and the used and cancelled codes, so this phone is ready if the network drops. */
 export async function prepareOffline(): Promise<boolean> {
   const token = session.get()?.token;

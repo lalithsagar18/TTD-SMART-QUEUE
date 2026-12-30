@@ -69,11 +69,11 @@ flowchart LR
 ## Sign-in and security
 
 - Staff and control room passwords are stored with scrypt. Sessions are random tokens, stored only as hashes, ending after 7 days (pilgrims) or 12 hours (workers).
-- OTP codes are stored as keyed hashes, last 5 minutes and allow 5 tries. Sending and guessing are limited per caller and per number, with a daily cap on the codes one number is sent, and staff sign-in is limited per account.
+- OTP codes are stored as keyed hashes, last 5 minutes and allow 5 tries. Sending and guessing are limited per caller and per number, with daily caps on the codes sent to one number, and staff sign-in is limited per account.
 - Pass QR codes are signed with ECDSA P-256. The private key never leaves the server.
 - Requests are size-limited and checked, pages carry a Content Security Policy, the interactive API pages are off unless asked for, and control room changes go into an audit log.
 - **Demo mode** (the live demo) lets anyone sign in as any role. It hides other visitors' names, codes and messages from you and deletes guest accounts after 48 hours. Still, enter only made-up data.
-- On the phone: a pilgrim's unused passes are stored for offline use and removed on sign-out. A gate phone stores the public key and the codes already used or cancelled, no names. A pilgrim's or gate phone's sign-in is kept until sign-out, so the installed app can be closed and reopened; a browser tab forgets it when closed, unless there is no network. The control room's is never kept.
+- On the phone: a pilgrim's unused passes are stored for offline use and removed on sign-out. A gate phone stores the public key and the codes already used or cancelled, no names. The installed app keeps a pilgrim's or gate phone's sign-in until sign-out, so it can be closed and reopened (install it on gate phones); a browser tab forgets it when closed. The control room's is never kept.
 - The AI helper is sent the question, queue figures, announcements and the asker's own slot time. No names, mobile numbers or pass codes.
 
 ## API

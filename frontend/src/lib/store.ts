@@ -5,8 +5,8 @@ import { DEFAULT_SETTINGS } from './sim';
 /**
  * What the screens read. `db` is a copy of what the server lets this sign-in see,
  * held in memory only. The sign-in lives in sessionStorage so each tab can be a
- * different person, with a spare copy so a phone's app can be closed and reopened;
- * choices such as language are remembered on the device.
+ * different person; the installed app also keeps a copy, so it can be closed and
+ * reopened. Choices such as language are remembered on the device.
  */
 function createStore<T>(initial: () => T, saved?: { key: string; storage: () => Storage }) {
   const read = (): T => {
@@ -77,7 +77,7 @@ export interface Meta {
 export const meta = createStore<Meta>(() => ({ ready: false, offline: false, demoMode: false }));
 
 const SIGN_IN = 'ttdsq.session.v2';
-/** The sign-in kept for when the app is closed: a pilgrim's or a gate phone's, never the control room's. */
+/** The installed app's spare copy for when it is closed: a pilgrim's or a gate phone's, never the control room's. */
 const KEPT = 'ttdsq.session.kept';
 const readKept = (): Session | null => {
   try {
@@ -86,13 +86,13 @@ const readKept = (): Session | null => {
     return null;
   }
 };
-// in a browser each tab is its own person; the installed app, or a phone with no network, opens where it left off
-const reopens = () =>
-  !navigator.onLine || window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+// only the installed app: in a browser, whoever opens it next may be someone else
+const installed = () =>
+  window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
 const tab = createStore<Session | null>(
   () => {
-    const kept = reopens() ? readKept() : null;
+    const kept = installed() ? readKept() : null;
     try {
       if (kept) sessionStorage.setItem(SIGN_IN, JSON.stringify(kept));
     } catch {
@@ -110,7 +110,7 @@ export const session = {
     const before = tab.get();
     tab.set(next);
     try {
-      if (next && next.role !== 'admin') localStorage.setItem(KEPT, JSON.stringify(next));
+      if (next && next.role !== 'admin' && installed()) localStorage.setItem(KEPT, JSON.stringify(next));
       // signing out forgets this sign-in only, not one made since in another tab
       else if (before && readKept()?.token === before.token) localStorage.removeItem(KEPT);
     } catch {

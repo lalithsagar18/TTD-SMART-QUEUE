@@ -109,12 +109,14 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={radioKeys} className={`flex gap-1 rounded-full border border-line bg-bg/50 p-1 ${className}`}>
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          // Tab stops at the chosen one, or at the first if none is; the arrow keys do the rest
+          tabIndex={value === o.value || (i === 0 && !options.some((x) => x.value === value)) ? 0 : -1}
           onClick={() => onChange(o.value)}
           className={`min-h-[2.5rem] flex-1 whitespace-nowrap rounded-full px-3 text-sm font-semibold transition ${
             value === o.value ? 'bg-goldfill text-ongold' : 'text-muted hover:text-ink'

@@ -59,6 +59,11 @@ function ScreenChange() {
   return null;
 }
 
+function Opening() {
+  const { t } = useT();
+  return <p className="p-8 text-muted">{t('opening')}</p>;
+}
+
 /** Shown until the server has answered once. With no network, a pass kept on this phone still opens. */
 function Waiting({ offline }: { offline: boolean }) {
   const { t } = useT();
@@ -115,7 +120,7 @@ function App() {
     <BrowserRouter>
       <ScreenChange />
       <Recover>
-      <Suspense fallback={<p className="p-8 text-muted">Opening the control room</p>}>
+      <Suspense fallback={<Opening />}>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/f/:key" element={<CheckIn />} />

@@ -143,6 +143,8 @@ def alert_json(alert: Alert, viewer: Viewer = Viewer()) -> dict:
     title, subject = alert.title, alert.subject
     if subject and not viewer.wrote(alert.device):
         title, subject = title.replace(subject, short_name(subject)), short_name(subject)
+        if alert.code == "missing":  # the relation after the name is the visitor's own words too
+            title = title.split(" (")[0]
     data = {
         "id": alert.id,
         "level": alert.level,

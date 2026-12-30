@@ -159,9 +159,9 @@ function dayIn(text: string): Date | undefined {
   return undefined;
 }
 
-export function calmestHour(key: string) {
+export function calmestHour(key: string, full: (h: number) => boolean = () => false) {
   const now = new Date();
-  const open = SLOT_HOURS.filter((h) => key !== dateKey(now) || h > now.getHours());
+  const open = SLOT_HOURS.filter((h) => (key !== dateKey(now) || h > now.getHours()) && !full(h));
   if (!open.length) return undefined;
   return open.reduce((best, h) => (crowd(key, h) < crowd(key, best) ? h : best), open[0]);
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import random
+import re
 import secrets
 from dataclasses import dataclass, field
 
@@ -24,6 +25,8 @@ BOOKING_DAYS = 35
 MAX_PEOPLE = 6
 COMPARTMENTS = 32
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I to misread
+CODE_SHAPED = re.compile(r"[A-Z0-9-]{1,12}")
+RELEASED = 0  # the journey_speed of a pass cancelled here because it was missed, not by its pilgrim
 # a pass gets in from an hour before its slot until half an hour after the slot ends
 GATE_EARLY = dt.timedelta(minutes=60)
 GATE_LATE = dt.timedelta(minutes=30)
@@ -120,7 +123,8 @@ def create_booking(
     for old in db.scalars(unused).all():
         if admission_window(old.date, old.hour)[1] <= clock.now_ist():
             # only the request that actually cancels it gives the place back
-            freed = db.execute(update(Booking).where(Booking.id == old.id, Booking.status == "booked").values(status="cancelled"))
+            still_booked = update(Booking).where(Booking.id == old.id, Booking.status == "booked")
+            freed = db.execute(still_booked.values(status="cancelled", journey_speed=RELEASED))
             if freed.rowcount == 1:
                 release_slot(db, old)
     if has_pass_on(db, account.id, day):
@@ -193,19 +197,24 @@ class GateResult:
     params: dict = field(default_factory=dict)
 
 
+def _as_code(text: str) -> str:
+    """What was typed or scanned goes on screens that others see, so only something shaped like a code is kept."""
+    return text if CODE_SHAPED.fullmatch(text) else "NOT A CODE"
+
+
 def read_pass(secret: str, raw: str) -> Presented:
     """The pass code from a scanned QR or a typed code, plus why the QR is not genuine, if it is not."""
     text = raw.strip().upper()
     if not text.startswith("TTDSQ"):
-        return Presented(text[:40], signed=False)
+        return Presented(_as_code(text), signed=False)
     parts = text.split(":")
     if parts[0] != "TTDSQ2":
         return Presented("OLD QR", False, "old_code")
     if len(parts) != 7:
         return Presented("UNREADABLE", False, "unreadable")
     if not signed_by_us(secret, ":".join(parts[:6]), parts[6]):
-        return Presented(parts[1][:40], False, "forged")
-    return Presented(parts[1][:40], True)
+        return Presented(_as_code(parts[1]), False, "forged")
+    return Presented(_as_code(parts[1]), True)
 
 
 def _ms(moment: dt.datetime) -> int:
@@ -214,6 +223,11 @@ def _ms(moment: dt.datetime) -> int:
 
 def _at(moment: dt.datetime) -> str:
     return f"{moment.hour % 12 or 12}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}"
+
+
+def _gate_open(booking: Booking, at: dt.datetime) -> bool:
+    opens, closes = admission_window(booking.date, booking.hour)
+    return opens <= at <= closes
 
 
 def verify_pass(
@@ -236,13 +250,13 @@ def verify_pass(
 
     presented = read_pass(secret, raw)
     # a phone with no network admits on a genuine QR only, so a typed code cannot come from such a check
-    if offline and not presented.signed and not presented.problem:
-        raise ApiError(400, "invalid", "Only a scanned QR can be reported from a check made offline.")
+    if offline and not presented.signed:
+        raise ApiError(400, "invalid", "Only a genuine scanned QR can be reported from a check made offline.")
     booking = None if presented.problem else db.scalar(select(Booking).where(Booking.code == presented.code))
     at = dt.datetime.fromtimestamp(offline_at / 1000, clock.IST) if offline else clock.now_ist()
 
     # the same offline check sent twice, because the first answer was lost
-    if offline and booking is not None and booking.status in ("checkedIn", "completed") and booking.journey_start == offline_at:
+    if offline and booking is not None and booking.status != "booked" and booking.journey_start == offline_at:
         params = {"count": len(booking.people), "compartment": booking.compartment}
         return GateResult(True, "admit", GATE_NOTES["admit"].format(**params), booking, params)
 
@@ -252,6 +266,11 @@ def verify_pass(
         reason = presented.problem
     elif booking is None:
         reason = "unknown"
+    elif offline and booking.status == "cancelled" and booking.journey_speed == RELEASED and _gate_open(booking, at):
+        # let in offline, and only reported after the pilgrim had booked the day again
+        booking.journey_start, booking.journey_speed = offline_at, 1
+        reason = "admit"
+        params = {"count": len(booking.people), "compartment": booking.compartment}
     elif booking.status == "cancelled":
         reason = "cancelled"
     elif booking.status == "completed":

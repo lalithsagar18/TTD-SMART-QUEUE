@@ -4,7 +4,7 @@ import { ArrowLeft, Check, Plus, Printer, Trash2 } from 'lucide-react';
 import { Petals } from '../../components/Art';
 import { CrowdCalendar } from '../../components/CrowdCalendar';
 import { GoldPass } from '../../components/GoldPass';
-import { SunArc } from '../../components/SunArc';
+import { SunArc, usePlacesLeft } from '../../components/SunArc';
 import { PageHead } from '../../components/ui';
 import { createBooking } from '../../lib/actions';
 import { calmestHour } from '../../lib/assistant';
@@ -58,7 +58,10 @@ export function Book() {
   }, [params]);
 
   const price = DARSHAN[type].price * people.length;
-  const best = calmestHour(date);
+  const left = usePlacesLeft(date, type);
+  // full for this many people
+  const full = (h: number) => (left[h] ?? people.length) < people.length;
+  const best = calmestHour(date, full);
 
   const go = (to: number) => {
     setError('');
@@ -66,6 +69,7 @@ export function Book() {
   };
   const goNext = () => {
     if (step === 3 && people.some((p) => !p.name.trim() || p.age < 1 || p.age > 120 || !p.gender)) return setError(t('needNames'));
+    if (step === 3 && slot !== null && full(slot)) return setError(t('err_slot_full'));
     go(step + 1);
   };
   const confirm = async () => {
@@ -170,7 +174,7 @@ export function Book() {
       {step === 2 && (
         <div className="panel p-3 sm:p-6">
           <p className="mb-2 text-center font-semibold">{day(parseKey(date))}</p>
-          <SunArc date={date} type={type} value={slot} onChange={setSlot} />
+          <SunArc date={date} type={type} value={slot} onChange={setSlot} left={left} full={full} />
           {best !== undefined && (
             <p className="mt-4 text-center">
               <button type="button" className="chip border-tulasi hover:bg-tulasi/15" onClick={() => setSlot(best)}>
@@ -263,7 +267,7 @@ export function Book() {
           {t('back')}
         </button>
         {step < 4 && (
-          <button type="button" className="btn-gold" disabled={step === 2 && slot === null} onClick={goNext}>
+          <button type="button" className="btn-gold" disabled={step === 2 && (slot === null || full(slot))} onClick={goNext}>
             {t('next')}
           </button>
         )}

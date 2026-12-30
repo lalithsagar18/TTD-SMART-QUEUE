@@ -6,14 +6,8 @@ import { useDB, useSession } from '../lib/store';
 import type { DarshanType } from '../lib/types';
 import { BAND_STYLE, radioKeys } from './ui';
 
-/** Time slots laid out along the sun's path, from before dawn to night. */
-export function SunArc({ date, type, value, onChange }: { date: string; type: DarshanType; value: number | null; onChange: (h: number) => void }) {
-  const { t, hour, duration } = useT();
-  const settings = useDB((d) => d.settings);
-  const now = new Date();
-  const passed = (h: number) => date === dateKey(now) && h <= now.getHours();
-
-  // places still open in each time; with no network none is greyed out, and booking has the last word
+/** Places still open in each time of a day. With no network this is empty, and booking has the last word. */
+export function usePlacesLeft(date: string, type: DarshanType) {
   const [left, setLeft] = useState<Record<number, number>>({});
   const token = useSession()?.token;
   useEffect(() => {
@@ -26,7 +20,32 @@ export function SunArc({ date, type, value, onChange }: { date: string; type: Da
       alive = false;
     };
   }, [date, type, token]);
-  const full = (h: number) => left[h] === 0;
+  return left;
+}
+
+/** Time slots laid out along the sun's path, from before dawn to night. */
+export function SunArc({
+  date,
+  type,
+  value,
+  onChange,
+  left,
+  full,
+}: {
+  date: string;
+  type: DarshanType;
+  value: number | null;
+  onChange: (h: number) => void;
+  left: Record<number, number>;
+  full: (h: number) => boolean;
+}) {
+  const { t, hour, duration } = useT();
+  const settings = useDB((d) => d.settings);
+  const now = new Date();
+  const passed = (h: number) => date === dateKey(now) && h <= now.getHours();
+  // the one time the Tab key stops at; the arrow keys move from there
+  const open = (h: number) => !passed(h) && !full(h);
+  const tabStop = value !== null && open(value) ? value : SLOT_HOURS.find(open);
 
   const point = (i: number) => {
     const angle = Math.PI - (i / (SLOT_HOURS.length - 1)) * Math.PI;
@@ -84,6 +103,7 @@ export function SunArc({ date, type, value, onChange }: { date: string; type: Da
               type="button"
               role="radio"
               aria-checked={selected}
+              tabIndex={h === tabStop ? 0 : -1}
               aria-label={`${hour(h)}, ${t(full(h) ? 'full' : band)}`}
               disabled={passed(h) || full(h)}
               onClick={() => onChange(h)}

@@ -85,7 +85,7 @@ export function Settings() {
             <p className="text-center text-sm text-muted">{t('tapLamp')}</p>
             <div className="!mt-1 flex justify-center gap-0.5 sm:gap-2" role="radiogroup" aria-label={t('fbTitle')} onKeyDown={radioKeys}>
               {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={t('c_ratingOf', { n })} onClick={() => setRating(n)} className="rounded-xl p-0.5 hover:bg-raised sm:p-1.5">
+                <button key={n} type="button" role="radio" aria-checked={rating === n} tabIndex={n === (rating || 1) ? 0 : -1} aria-label={t('c_ratingOf', { n })} onClick={() => setRating(n)} className="rounded-xl p-0.5 hover:bg-raised sm:p-1.5">
                   <Diya className={`h-10 w-10 sm:h-12 sm:w-14 ${n <= rating ? '' : 'text-muted opacity-70 grayscale'}`} lit={n <= rating} />
                 </button>
               ))}
