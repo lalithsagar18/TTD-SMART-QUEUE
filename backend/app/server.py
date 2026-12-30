@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 
 from alembic import command
@@ -28,6 +29,7 @@ from .seed import ensure_base
 from .state import snapshot
 
 log = logging.getLogger("ttdsq")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 MAX_BODY = 64 * 1024
 # only Google Fonts comes from elsewhere; inline styles are how React positions things

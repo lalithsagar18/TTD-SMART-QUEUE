@@ -3,6 +3,7 @@
  * which decides whether it is allowed; then the screens reload what they show.
  */
 import { ApiError, api } from './api';
+import { forgetPasses } from './offline';
 import { deviceKey } from './device';
 import { db, emptyDB, session } from './store';
 import { applyState, endSession, fetchState, refresh } from './sync';
@@ -48,7 +49,8 @@ export async function prepare({ token, user }: Auth) {
 export async function signOut() {
   const token = session.get()?.token;
   session.set(null);
-  // nothing of this person's stays on screen
+  // nothing of this person's stays on screen or on the phone
+  forgetPasses();
   db.set(({ settings, announcements }) => ({ ...emptyDB(), settings, announcements }));
   if (token) await api('POST', '/auth/signout', undefined, token).catch(() => {});
   await refresh();

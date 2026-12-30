@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
+import { Download } from 'lucide-react';
 import { Diya } from '../../components/Art';
 import { LANGS, PageHead, Segmented, Toggle, report } from '../../components/ui';
 import { addFeedback } from '../../lib/actions';
 import { chime } from '../../lib/audio';
 import { useT, type Key } from '../../lib/i18n';
+import { useInstall } from '../../lib/offline';
 import { prefs, usePrefs, useSession } from '../../lib/store';
 
 /** Stored in English so the control room can read every tag. */
@@ -24,6 +26,7 @@ export function Settings() {
   const [tags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
   const [sent, setSent] = useState(false);
+  const install = useInstall();
 
   const send = (e: FormEvent) => {
     e.preventDefault();
@@ -61,6 +64,15 @@ export function Settings() {
             <Toggle on={p.sound} onChange={(sound) => prefs.set((x) => ({ ...x, sound }))} label={t('sounds')} />
             <Toggle on={p.speak} onChange={(speak) => prefs.set((x) => ({ ...x, speak }))} label={t('speak')} />
           </div>
+          {install && (
+            <div>
+              <button type="button" className="btn-line w-full" onClick={install}>
+                <Download className="h-4 w-4" />
+                {t('install')}
+              </button>
+              <p className="mt-2 text-sm text-muted">{t('installHelp')}</p>
+            </div>
+          )}
         </div>
       </section>
 

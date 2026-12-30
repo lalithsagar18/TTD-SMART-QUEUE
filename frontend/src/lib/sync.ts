@@ -5,6 +5,7 @@
 import { toast } from '../components/ui';
 import { ApiError, api, apiIfChanged } from './api';
 import { translate } from './i18n';
+import { keepPasses } from './offline';
 import { db, meta, prefs, session, type Meta } from './store';
 import type { DB, Session } from './types';
 
@@ -16,10 +17,13 @@ export interface ServerState extends DB {
 
 export const fetchState = (token?: string) => api<ServerState>('GET', '/state', undefined, token);
 
-export function applyState({ serverTime, config, me: _me, bookings, ...rest }: ServerState) {
+export function applyState({ serverTime, config, me, bookings, ...rest }: ServerState) {
   // journeys are timed on the server's clock; move them onto this device's clock
   const drift = Date.now() - serverTime;
-  db.set({ ...rest, bookings: bookings.map((b) => (b.journeyStart ? { ...b, journeyStart: b.journeyStart + drift } : b)) });
+  const mine = bookings.map((b) => (b.journeyStart ? { ...b, journeyStart: b.journeyStart + drift } : b));
+  db.set({ ...rest, bookings: mine });
+  // only for the person signed in now, so a late answer cannot bring back passes after signing out
+  if (me?.role === 'pilgrim' && session.get()?.id === me.id) keepPasses(me.id, mine);
   meta.set({ ready: true, offline: false, ...config });
 }
 

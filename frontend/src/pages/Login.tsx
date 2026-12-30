@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { Download } from 'lucide-react';
 import { Bell, Gopuram, Hills, Namam } from '../components/Art';
 import { LangSelect, Segmented, ThemeButton } from '../components/ui';
 import { demoSignIn, prepare, requestOtp, staffSignIn, verifyOtp, type Auth } from '../lib/actions';
 import { chime, ringBell } from '../lib/audio';
 import { errorText, useT } from '../lib/i18n';
+import { useInstall } from '../lib/offline';
 import { waitNow } from '../lib/sim';
 import { useDB, useMeta, useNow, useSession } from '../lib/store';
 import type { Role } from '../lib/types';
@@ -18,6 +20,7 @@ export function Login() {
   const session = useSession();
   const settings = useDB((d) => d.settings);
   const now = useNow(5000);
+  const install = useInstall();
 
   const [role, setRole] = useState<Role>('pilgrim');
   const [mobile, setMobile] = useState('');
@@ -101,6 +104,11 @@ export function Login() {
             <span className="truncate font-display text-base sm:text-xl">{t('appName')}</span>
           </div>
           <div className="flex gap-2">
+            {install && (
+              <button type="button" className="btn-quiet !min-h-[2.5rem] !px-3" onClick={install} title={t('install')} aria-label={t('install')}>
+                <Download className="h-4 w-4" />
+              </button>
+            )}
             <LangSelect />
             <ThemeButton />
           </div>

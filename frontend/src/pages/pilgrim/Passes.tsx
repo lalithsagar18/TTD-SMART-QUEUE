@@ -6,6 +6,7 @@ import { GoldPass } from '../../components/GoldPass';
 import { Dialog, PageHead, report } from '../../components/ui';
 import { cancelBooking } from '../../lib/actions';
 import { useT, type Key } from '../../lib/i18n';
+import { keptPasses, useShellReady } from '../../lib/offline';
 import { parseKey, slotTime } from '../../lib/sim';
 import { useDB, useSession } from '../../lib/store';
 
@@ -19,6 +20,9 @@ export function Passes() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const current = upcoming.find((b) => b.id === chosen) ?? upcoming[0];
+  // say so only when both the app and this pass really are on the phone
+  const shellReady = useShellReady();
+  const onPhone = shellReady && keptPasses().some((b) => b.id === current?.id);
 
   return (
     <div>
@@ -34,6 +38,7 @@ export function Passes() {
         {current && (
           <div>
             <GoldPass booking={current} />
+            {onPhone && <p className="mt-3 text-center text-sm text-muted print:hidden">{t('keptNote')}</p>}
             <div className="mt-4 flex flex-wrap justify-center gap-3">
               <button type="button" className="btn-line" onClick={() => window.print()}>
                 <Printer className="h-4 w-4" />

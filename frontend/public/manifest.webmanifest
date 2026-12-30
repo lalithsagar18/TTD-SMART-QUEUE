@@ -1,0 +1,22 @@
+{
+  "name": "TTD Smart Queue (concept)",
+  "short_name": "Smart Queue",
+  "description": "Book a darshan slot, carry a golden QR pass and watch the queue. A concept build, not an official TTD service.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#120F36",
+  "theme_color": "#120F36",
+  "lang": "en",
+  "categories": ["travel", "utilities"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "My passes", "url": "/pilgrim/passes" },
+    { "name": "Book darshan", "url": "/pilgrim/book" },
+    { "name": "Live queue", "url": "/pilgrim/queue" }
+  ]
+}

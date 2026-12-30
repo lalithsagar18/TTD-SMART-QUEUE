@@ -1,12 +1,14 @@
-import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminShell, PilgrimShell, StaffShell } from './layouts/Shell';
 import { Toasts } from './components/ui';
 import { Recover } from './components/Recover';
 import { Diya } from './components/Art';
+import { GoldPass } from './components/GoldPass';
 import { useT } from './lib/i18n';
-import { useMeta, usePrefs } from './lib/store';
+import { keptPasses, registerShell } from './lib/offline';
+import { useMeta, usePrefs, useSession } from './lib/store';
 import { refresh, startSync } from './lib/sync';
 import { Login } from './pages/Login';
 import { CheckIn } from './pages/CheckIn';
@@ -57,11 +59,17 @@ function ScreenChange() {
   return null;
 }
 
-/** Shown until the server has answered once. */
+/** Shown until the server has answered once. With no network, a pass kept on this phone still opens. */
 function Waiting({ offline }: { offline: boolean }) {
   const { t } = useT();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const passes = offline || slow ? keptPasses() : [];
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 py-8 text-center">
       <Diya className="h-16 w-20" />
       {offline ? (
         <>
@@ -71,7 +79,16 @@ function Waiting({ offline }: { offline: boolean }) {
           </button>
         </>
       ) : (
-        <p className="text-muted">{t('opening')}</p>
+        <p className="text-muted">{t(passes.length ? 'slowNet' : 'opening')}</p>
+      )}
+      {passes.length > 0 && (
+        <section className="mt-6 w-full max-w-sm space-y-4">
+          <h1 className="font-display text-3xl">{t('savedTitle')}</h1>
+          <p className="text-muted">{t('savedHelp')}</p>
+          {passes.map((booking) => (
+            <GoldPass key={booking.id} booking={booking} />
+          ))}
+        </section>
       )}
     </main>
   );
@@ -81,6 +98,9 @@ function App() {
   const { lang, theme, elder } = usePrefs();
   const { ready, offline } = useMeta();
   const { t } = useT();
+  // a gate phone must open with no network too: it checks passes with what it has kept
+  const role = useSession()?.role;
+  const gatePhone = offline && role === 'staff';
   useEffect(() => {
     const root = document.documentElement;
     root.lang = lang;
@@ -89,7 +109,7 @@ function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'night' ? '#120F36' : '#ECEEFB');
   }, [lang, theme, elder]);
 
-  if (!ready) return <Waiting offline={offline} />;
+  if (!ready && !gatePhone) return <Waiting offline={offline} />;
 
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -142,6 +162,7 @@ function App() {
 }
 
 startSync();
+registerShell();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
