@@ -16,7 +16,9 @@ export default {
         goldfill: token('gold-fill'),
         ongold: token('on-gold'),
         kumkum: token('red'),
+        kumkumfill: token('red-fill'),
         tulasi: token('green'),
+        tulasifill: token('green-fill'),
         peacock: token('teal'),
       },
       fontFamily: {

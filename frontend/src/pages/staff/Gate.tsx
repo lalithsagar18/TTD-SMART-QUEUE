@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Camera, CameraOff, CheckCircle2, UserCheck, WifiOff, XCircle } from 'lucide-react';
+import { Camera, CameraOff, CheckCircle2, QrCode, UserCheck, WifiOff, XCircle } from 'lucide-react';
 import { Toggle, report, toast } from '../../components/ui';
 import { verifyPass, type GateReply } from '../../lib/actions';
 import { ApiError } from '../../lib/api';
@@ -57,6 +57,7 @@ export function Gate() {
   const [held, setHeld] = useState(kept);
   const [online, setOnline] = useState(() => navigator.onLine);
   const video = useRef<HTMLVideoElement>(null);
+  const finder = useRef<HTMLDivElement>(null);
   const stopCamera = useRef<() => void>(() => {});
   const noNetwork = pretend || offline || !online;
 
@@ -96,6 +97,7 @@ export function Gate() {
 
   const show = (next: Result) => {
     setResult(next);
+    finder.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     if (next.reason !== 'check_id') chime(next.ok);
   };
 
@@ -172,8 +174,10 @@ export function Gate() {
   const admitted = scans.filter((s) => s.ok).length;
   const asking = result?.reason === 'check_id';
 
+  const tone = !result ? '' : result.ok ? 'bg-tulasifill text-white' : asking ? 'bg-goldfill text-ongold' : 'bg-kumkumfill text-white';
+
   return (
-    <div className="grid items-start gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
       <section className="space-y-4">
         <h1 className="title">{t('gate_title')}</h1>
         {noNetwork && (
@@ -182,10 +186,40 @@ export function Gate() {
             {t('gate_noNetwork')}
           </p>
         )}
-        <div className="relative aspect-square max-h-[60vh] w-full overflow-hidden rounded-3xl border-2 border-line bg-black/60">
-          <video ref={video} muted playsInline className="h-full w-full object-cover" />
-          {camera === 'on' && <span className="pointer-events-none absolute inset-[18%] rounded-2xl border-4 border-goldfill" />}
-          {camera !== 'on' && <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-white/90">{t('gate_point')}</p>}
+        {/* the answer covers the camera, so it is seen without scrolling and can be read at arm's length */}
+        <div ref={finder} className="relative min-h-[19rem] scroll-mt-4 overflow-hidden rounded-3xl border-2 border-line bg-[#0b0926] md:min-h-[24rem]">
+          <video ref={video} muted playsInline className="absolute inset-0 h-full w-full object-cover" />
+          {result ? null : camera === 'on' ? (
+            <span className="pointer-events-none absolute inset-[14%] rounded-2xl border-4 border-goldfill" />
+          ) : (
+            <p className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-8 text-center text-white/85">
+              <QrCode className="h-16 w-16 text-goldfill" />
+              {t('gate_point')}
+            </p>
+          )}
+          <div aria-live="assertive">
+            {result && (
+              <div key={`${result.code}${result.reason}${scans.length}${held.queue.length}`} className={`rise absolute inset-0 flex flex-col items-center justify-center overflow-y-auto p-5 text-center ${tone}`}>
+                {result.ok ? <CheckCircle2 className="h-20 w-20 shrink-0" /> : asking ? <UserCheck className="h-16 w-16 shrink-0" /> : <XCircle className="h-20 w-20 shrink-0" />}
+                <p className="mt-2 font-display text-4xl leading-tight sm:text-5xl">{t(result.ok ? 'gate_letIn' : asking ? 'gate_askId' : 'gate_refuse')}</p>
+                <p className="mt-2 text-lg font-semibold">{gateText(lang, result.reason, result.params, result.note)}</p>
+                <p className="mt-2 text-sm opacity-90">
+                  {result.code}
+                  {result.people ? `: ${result.people}` : ''}
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {asking && (
+                    <button type="button" className="btn bg-[#120F36] text-white hover:brightness-125" onClick={() => check(result.raw, true)}>
+                      {t('gate_idMatches')}
+                    </button>
+                  )}
+                  <button type="button" className="btn border-2 border-current" onClick={() => setResult(null)}>
+                    {t(asking ? 'cancel' : 'gate_next')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <button type="button" className="btn-line w-full" onClick={toggleCamera}>
           {camera === 'on' ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
@@ -221,45 +255,6 @@ export function Gate() {
       </section>
 
       <section className="space-y-4">
-        <div aria-live="assertive">
-          {result ? (
-            <div
-              key={`${result.code}${result.reason}${scans.length}${held.queue.length}`}
-              className={`rise rounded-3xl border-4 p-6 text-center ${
-                result.ok ? 'border-tulasi bg-tulasi/15' : asking ? 'border-gold bg-gold/15' : 'border-kumkum bg-kumkum/15'
-              }`}
-            >
-              {result.ok ? (
-                <CheckCircle2 className="mx-auto h-20 w-20 text-tulasi" />
-              ) : asking ? (
-                <UserCheck className="mx-auto h-20 w-20 text-gold" />
-              ) : (
-                <XCircle className="mx-auto h-20 w-20 text-kumkum" />
-              )}
-              <p className="mt-3 font-display text-4xl">{t(result.ok ? 'gate_letIn' : asking ? 'gate_askId' : 'gate_refuse')}</p>
-              <p className="mt-2 text-lg">{gateText(lang, result.reason, result.params, result.note)}</p>
-              <p className="mt-3 text-sm text-muted">
-                {result.code}
-                {result.people ? `: ${result.people}` : ''}
-              </p>
-              {asking && (
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <button type="button" className="btn-gold" onClick={() => check(result.raw, true)}>
-                    {t('gate_idMatches')}
-                  </button>
-                  <button type="button" className="btn-line" onClick={() => setResult(null)}>
-                    {t('cancel')}
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-3xl border-2 border-dashed border-line p-8 text-center text-muted">{t('gate_waiting')}</div>
-          )}
-        </div>
-
-        {scans.length > 0 && <p className="text-sm text-muted">{t('gate_tally', { n: admitted, total: scans.length })}</p>}
-
         {demoMode && due.length > 0 && (
           <div className="panel p-4">
             <h2 className="mb-2 font-semibold">{t('gate_demoList')}</h2>
@@ -273,6 +268,21 @@ export function Gate() {
                   <button type="button" className="btn-line shrink-0 text-sm" onClick={() => check(b.qr!)}>
                     {t('gate_scanIt')}
                   </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {scans.length > 0 && (
+          <div>
+            <p className="mb-1 text-sm text-muted">{t('gate_tally', { n: admitted, total: scans.length })}</p>
+            <ul className="divide-y divide-line border-y border-line">
+              {scans.slice(0, 5).map((s) => (
+                <li key={s.id} className="flex items-center gap-3 py-2.5 text-sm">
+                  {s.ok ? <CheckCircle2 className="h-5 w-5 shrink-0 text-tulasi" /> : <XCircle className="h-5 w-5 shrink-0 text-kumkum" />}
+                  <span className="font-bold">{s.code}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted">{gateText(lang, s.reason, s.params, s.note)}</span>
+                  <span className="shrink-0 text-muted">{time(s.at)}</span>
                 </li>
               ))}
             </ul>

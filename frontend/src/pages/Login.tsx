@@ -94,7 +94,7 @@ export function Login() {
   return (
     <main className="relative min-h-screen overflow-hidden">
       <Hills />
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-4 sm:px-8">
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-3 sm:px-8 sm:py-4">
         <header className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Namam />
@@ -106,18 +106,18 @@ export function Login() {
           </div>
         </header>
 
-        <div className="grid flex-1 items-center gap-5 py-4 lg:grid-cols-[1.15fr_1fr] lg:gap-12">
+        <div className="grid flex-1 items-center gap-3 py-2 sm:gap-5 sm:py-4 lg:grid-cols-[1.15fr_1fr] lg:gap-12">
           <section className="text-center">
             <h1 className="font-display text-[clamp(1.9rem,3.6vw,3.1rem)] leading-[1.12] drop-shadow-[0_4px_18px_rgb(0_0_0/0.45)]">{t('tagline')}</h1>
             <Doorway open={opening} />
           </section>
 
-          <section className="arch mx-auto w-full max-w-md border border-gold/40 bg-surface/90 px-5 pb-6 pt-8 shadow-2xl backdrop-blur-md sm:px-8 sm:pt-12">
-            <h2 className="mx-auto max-w-[17rem] text-center font-display text-2xl leading-snug">{t('loginTitle')}</h2>
+          <section className="arch mx-auto w-full max-w-md border border-gold/40 bg-surface/90 px-5 pb-5 pt-6 shadow-2xl backdrop-blur-md sm:px-8 sm:pb-6 sm:pt-12">
+            <h2 className="mx-auto max-w-[17rem] text-center font-display text-xl leading-snug sm:text-2xl">{t('loginTitle')}</h2>
             <p className="mx-auto mt-2 max-w-sm text-center text-sm text-muted">{t('loginSub')}</p>
 
             <Segmented<Role>
-              className="mt-5"
+              className="mt-4 sm:mt-5"
               label="Who is signing in"
               value={role}
               onChange={(r) => {
@@ -133,7 +133,7 @@ export function Login() {
             />
 
             {role === 'pilgrim' ? (
-              <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
+              <form onSubmit={submit} className="mt-4 space-y-3 sm:mt-5 sm:space-y-4" noValidate>
                 <div>
                   <label htmlFor="mobile" className="label">
                     {t('mobile')}
@@ -264,7 +264,7 @@ export function Login() {
 
 function Doorway({ open }: { open: boolean }) {
   return (
-    <div className="relative mx-auto mt-3 w-full max-w-[7.5rem] sm:max-w-[11.5rem] lg:max-w-[clamp(11rem,calc((100vh_-_300px)/2),19rem)]">
+    <div className="relative mx-auto mt-2 w-full max-w-[clamp(4.5rem,11.5vh,7.5rem)] sm:mt-3 sm:max-w-[11.5rem] lg:max-w-[clamp(11rem,calc((100vh_-_300px)/2),19rem)]">
       <Gopuram className="relative z-10 mx-auto -mb-1 w-[78%]" />
       <div
         className="relative aspect-[4/4.6] w-full overflow-hidden rounded-t-full border-[9px] border-b-[12px] border-[#b07d1f] bg-[#3a2406] shadow-[0_0_70px_-10px_rgb(244_185_66/0.55)]"
@@ -279,7 +279,7 @@ function Doorway({ open }: { open: boolean }) {
         />
         <Leaf side="left" open={open} />
         <Leaf side="right" open={open} />
-        <Bell className="absolute left-1/2 top-0 z-10 h-20 w-12 -translate-x-1/2 sm:h-24 sm:w-14" />
+        <Bell className="absolute left-1/2 top-0 z-10 h-14 w-9 -translate-x-1/2 sm:h-24 sm:w-14" />
       </div>
       <div className="mx-[-8%] h-3 rounded-sm bg-[#8a5f16]" />
       <div className="mx-[-16%] h-3 rounded-sm bg-[#6b4810]" />

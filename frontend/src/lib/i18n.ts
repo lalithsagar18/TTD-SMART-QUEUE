@@ -80,6 +80,8 @@ const S = {
   waitTimes: ['Waiting times right now', 'ప్రస్తుతం వేచి సమయాలు', 'अभी का प्रतीक्षा समय'],
   announcements: ['Announcements', 'ప్రకటనలు', 'घोषणाएँ'],
   listen: ['Read aloud', 'చదివి వినిపించు', 'पढ़कर सुनाएँ'],
+  stepOf: ['Step {n} of 7', '7 దశల్లో {n}వది', 'चरण {n} / 7'],
+  nextUp: ['Next: {s}', 'తర్వాత: {s}', 'आगे: {s}'],
   // ready-made announcements; the English matches the server's (app/messages.py)
   pre_water: ['Free water and buttermilk are available in every compartment.', 'ప్రతి కంపార్ట్‌మెంట్‌లో ఉచితంగా తాగునీరు, మజ్జిగ అందుబాటులో ఉన్నాయి.', 'हर कम्पार्टमेंट में मुफ़्त पानी और छाछ उपलब्ध है।'],
   pre_children: ['Please keep your children close to you.', 'దయచేసి మీ పిల్లలను మీ దగ్గరే ఉంచుకోండి.', 'कृपया अपने बच्चों को अपने पास रखें।'],

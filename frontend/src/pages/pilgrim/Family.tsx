@@ -29,7 +29,7 @@ export function Family() {
     <div>
       <PageHead title={t('familyTitle')} sub={t('familySub')} />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.5fr_1fr]">
         <div className="panel min-w-0 p-2 sm:p-3 lg:sticky lg:top-32">
           <HillMap markers={family.map((m) => ({ zone: m.zone, label: m.name, alert: m.missing }))} />
         </div>
@@ -38,7 +38,7 @@ export function Family() {
         {family.map((m) => (
           <li key={m.id} className={`rounded-2xl border-2 bg-surface p-4 ${m.missing ? 'border-kumkum' : 'border-line'}`}>
             <div className="flex items-center gap-3">
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-xl ${m.missing ? 'bg-kumkum text-white' : 'bg-goldfill text-ongold'}`}>{m.name[0]}</span>
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-xl ${m.missing ? 'bg-kumkumfill text-white' : 'bg-goldfill text-ongold'}`}>{m.name[0]}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold">{m.name}</p>
                 <p className="text-sm text-muted">

@@ -4,9 +4,10 @@ import { errorText } from '../lib/i18n';
 import { prefs, usePrefs } from '../lib/store';
 import type { Lang } from '../lib/types';
 
-/* ---------- tiny global UI state: toasts and the emergency dialog ---------- */
+/* ---------- tiny global UI state: toasts, the emergency dialog and the helper ---------- */
 type Toast = { id: number; text: string; tone: 'ok' | 'bad' | 'info' };
-let ui: { toasts: Toast[]; sos: boolean } = { toasts: [], sos: false };
+export type Helper = 'none' | 'chat' | 'voice';
+let ui: { toasts: Toast[]; sos: boolean; helper: Helper } = { toasts: [], sos: false, helper: 'none' };
 const listeners = new Set<() => void>();
 const update = (patch: Partial<typeof ui>) => {
   ui = { ...ui, ...patch };
@@ -20,6 +21,7 @@ const subscribe = (l: () => void) => {
 };
 export const useUI = () => useSyncExternalStore(subscribe, () => ui);
 export const setSOS = (sos: boolean) => update({ sos });
+export const setHelper = (helper: Helper) => update({ helper });
 let toastId = 0;
 export function toast(text: string, tone: Toast['tone'] = 'ok') {
   const id = ++toastId;

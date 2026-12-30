@@ -15,6 +15,8 @@
   --gold-fill: 244 185 66;
   --on-gold: 38 22 4;
   --red: 255 96 118;
+  --red-fill: 196 32 68;
+  --green-fill: 10 106 68;
   --green: 66 214 154;
   --teal: 84 200 218;
   color-scheme: dark;
@@ -31,6 +33,8 @@
   --gold-fill: 244 185 66;
   --on-gold: 38 22 4;
   --red: 185 26 60;
+  --red-fill: 185 26 60;
+  --green-fill: 10 106 68;
   --green: 12 118 78;
   --teal: 12 108 124;
   color-scheme: light;
@@ -160,6 +164,12 @@ html[data-elder='true'][data-theme='day'] {
 .flame { animation: flicker 1.8s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
 .swing { animation: swing 2.2s ease-out; transform-origin: top center; }
 .rise { animation: rise 0.45s ease-out both; }
+
+/* sky details belong to one look or the other */
+[data-theme='day'] .night-only,
+[data-theme='night'] .day-only {
+  display: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

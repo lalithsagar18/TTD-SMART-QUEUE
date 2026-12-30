@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Gopuram } from './Art';
 import { useT, type Key } from '../lib/i18n';
 import { ZONES, stations } from '../lib/sim';
@@ -88,17 +88,27 @@ export function HillMap({
   };
   const counts = new Map<ZoneId, number>();
 
-  // on a narrow screen the map scrolls sideways, so bring the chosen place into view
+  // a narrow screen shows the whole hill, with bigger dots and only the labels that matter
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const [small, setSmall] = useState(false);
+  useLayoutEffect(() => {
     const el = box.current;
-    if (!el || !selected || el.scrollWidth <= el.clientWidth) return;
-    el.scrollTo({ left: (ZONES[selected].x / 1000) * el.scrollWidth - el.clientWidth / 2, behavior: 'smooth' });
-  }, [selected]);
+    if (!el) return;
+    const measure = () => setSmall(el.clientWidth < 540);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const named = (z: ZoneId) => !small || z === selected || z === 'temple' || z === here || markers.some((m) => m.zone === z);
+  // names near the sides start or end at their dot so that they stay on the map
+  const anchor = (x: number) => (small && x < 160 ? 'start' : small && x > 780 ? 'end' : 'middle');
+  const offset = (x: number) => (small && x < 160 ? -22 : small && x > 780 ? 22 : 0);
+  const radius = (active: boolean) => (small ? (active ? 34 : 24) : active ? 25 : 17);
 
   return (
-    <div ref={box} className="overflow-x-auto">
-      <svg viewBox="0 0 1000 640" className={`mx-auto block w-full min-w-[34rem] select-none ${className}`} role="group" aria-label={t('mapTitle')}>
+    <div ref={box}>
+      <svg viewBox="0 0 1000 640" className={`mx-auto block w-full select-none ${className}`} role="group" aria-label={t('mapTitle')}>
         <rect width="1000" height="640" rx="28" fill="rgb(var(--raised))" />
         {/* hills and woods */}
         <g fill="rgb(var(--surface))">
@@ -144,19 +154,45 @@ export function HillMap({
               aria-label={t(`z_${z}` as Key)}
               className={onPick ? 'cursor-pointer' : ''}
             >
-              <circle r={active ? 25 : 17} fill={colour(z)} stroke={active ? 'rgb(var(--ink))' : 'rgb(var(--surface))'} strokeWidth={active ? 5 : 3} />
-              <text y="41" textAnchor="middle" fontSize="17" fontWeight="700" fill="rgb(var(--ink))" stroke="rgb(var(--raised))" strokeWidth="5" paintOrder="stroke">
-                {t(`z_${z}` as Key)}
-              </text>
+              {/* an unseen ring makes small dots easy to tap */}
+              <circle r="44" fill="transparent" />
+              <circle r={radius(active)} fill={colour(z)} stroke={active ? 'rgb(var(--ink))' : 'rgb(var(--surface))'} strokeWidth={active ? 5 : 3} />
+              {named(z) && (
+                <text
+                  x={offset(x)}
+                  y={small ? radius(active) + 34 : 41}
+                  textAnchor={anchor(x)}
+                  fontSize={small ? 33 : 17}
+                  fontWeight="700"
+                  fill="rgb(var(--ink))"
+                  stroke="rgb(var(--raised))"
+                  strokeWidth={small ? 9 : 5}
+                  paintOrder="stroke"
+                >
+                  {t(`z_${z}` as Key)}
+                </text>
+              )}
             </g>
           );
         })}
 
         {here && (
-          <g transform={`translate(${ZONES[here].x} ${ZONES[here].y - 30})`}>
-            <path d="M0 18 L-9 2 A13 13 0 1 1 9 2 Z" fill="rgb(var(--ink))" />
-            <circle cy="-7" r="5" fill="rgb(var(--gold-fill))" />
-            <text y="-26" textAnchor="middle" fontSize="15" fontWeight="700" fill="rgb(var(--ink))" stroke="rgb(var(--raised))" strokeWidth="5" paintOrder="stroke">
+          <g transform={`translate(${ZONES[here].x} ${ZONES[here].y - (small ? 42 : 30)})`} pointerEvents="none">
+            <g transform={small ? 'scale(1.7)' : undefined}>
+              <path d="M0 18 L-9 2 A13 13 0 1 1 9 2 Z" fill="rgb(var(--ink))" />
+              <circle cy="-7" r="5" fill="rgb(var(--gold-fill))" />
+            </g>
+            <text
+              x={offset(ZONES[here].x)}
+              y={small ? -44 : -26}
+              textAnchor={anchor(ZONES[here].x)}
+              fontSize={small ? 30 : 15}
+              fontWeight="700"
+              fill="rgb(var(--ink))"
+              stroke="rgb(var(--raised))"
+              strokeWidth={small ? 9 : 5}
+              paintOrder="stroke"
+            >
               {t('youAreHere')}
             </text>
           </g>
@@ -166,12 +202,13 @@ export function HillMap({
           const n = counts.get(m.zone) ?? 0;
           counts.set(m.zone, n + 1);
           const { x, y } = ZONES[m.zone];
-          const width = m.label.length * 9 + 18;
+          const size = small ? 1.85 : 1;
+          const width = (m.label.length * 9 + 18) * size;
           return (
             // name tags stack above their place, clear of the place name below it
-            <g key={i} transform={`translate(${x} ${y - 36 - n * 29})`}>
-              <rect x={-width / 2} y="-14" width={width} height="26" rx="13" fill={m.alert ? 'rgb(var(--red))' : 'rgb(var(--gold-fill))'} />
-              <text textAnchor="middle" y="4" fontSize="15" fontWeight="700" fill={m.alert ? '#fff' : 'rgb(var(--on-gold))'}>
+            <g key={i} transform={`translate(${x} ${y - 36 * size - n * 29 * size})`}>
+              <rect x={-width / 2} y={-14 * size} width={width} height={26 * size} rx={13 * size} fill={m.alert ? 'rgb(var(--red-fill))' : 'rgb(var(--gold-fill))'} />
+              <text textAnchor="middle" y={4 * size} fontSize={15 * size} fontWeight="700" fill={m.alert ? '#fff' : 'rgb(var(--on-gold))'}>
                 {m.label}
               </text>
             </g>

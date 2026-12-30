@@ -62,7 +62,7 @@ export function Twin() {
   return (
     <div className="space-y-6">
       <PageHead title="Digital twin" sub="Try a change on a copy of the queue before you make it on the real one." />
-      <div className="grid items-start gap-6 xl:grid-cols-[22rem_1fr]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[22rem_1fr]">
         <section className="panel min-w-0 space-y-4 p-5">
           <Slider label="Gates open" value={draft.gatesOpen} min={1} max={6} unit="gates" onChange={(gatesOpen) => change({ gatesOpen })} />
           <Slider label="Darshan capacity" value={draft.throughput} min={2000} max={6000} step={100} unit="an hour" onChange={(throughput) => change({ throughput })} />

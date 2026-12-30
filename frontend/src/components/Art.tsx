@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 /** Original line art for the app: namam mark, hills, gopuram, vimanam, bell, lamps, conch. */
 import { useMemo, useState } from 'react';
 import { ringBell } from '../lib/audio';
@@ -85,10 +86,10 @@ export function Hills({ animate = true }: { animate?: boolean }) {
 }
 
 /** Tiered Dravidian gateway tower. */
-export function Gopuram({ className }: { className?: string }) {
+export function Gopuram({ className, style }: { className?: string; style?: CSSProperties }) {
   const tiers = [0, 1, 2, 3, 4];
   return (
-    <svg viewBox="0 0 240 260" className={className} aria-hidden="true">
+    <svg viewBox="0 0 240 260" className={className} style={style} aria-hidden="true">
       {tiers.map((i) => {
         const w = 96 + i * 28;
         const y = 52 + i * 34;

@@ -1,6 +1,6 @@
-import React, { Suspense, lazy, useEffect, type ComponentType } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, type ComponentType } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminShell, PilgrimShell, StaffShell } from './layouts/Shell';
 import { Toasts } from './components/ui';
 import { Recover } from './components/Recover';
@@ -30,6 +30,16 @@ const AdminSettings = load(() => import('./pages/admin/Ops'), 'AdminSettings');
 const Pilgrims = load(() => import('./pages/admin/Records'), 'Pilgrims');
 const Reports = load(() => import('./pages/admin/Records'), 'Reports');
 import './index.css';
+
+/** A new screen starts at its top, not where the last one was scrolled to. */
+function TopOfScreen() {
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    // braces matter: newer browsers return a promise here, which React would treat as a cleanup
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
 
 /** Shown until the server has answered once. */
 function Waiting({ offline }: { offline: boolean }) {
@@ -67,6 +77,7 @@ function App() {
 
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <TopOfScreen />
       <Recover>
       <Suspense fallback={<p className="p-8 text-muted">Opening the control room</p>}>
       <Routes>
@@ -105,7 +116,7 @@ function App() {
       </Recover>
       <Toasts />
       {offline && (
-        <p role="status" className="fixed inset-x-0 bottom-0 z-[90] bg-kumkum px-4 py-2 text-center text-sm font-semibold text-white">
+        <p role="status" className="fixed inset-x-0 bottom-0 z-[90] bg-kumkumfill px-4 py-2 text-center text-sm font-semibold text-white">
           {t('offlineNote')}
         </p>
       )}

@@ -23,7 +23,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { Namam } from '../components/Art';
-import { Companion, SosDialog } from '../components/Companion';
+import { Companion, HelperButtons, SosDialog } from '../components/Companion';
 import { LangSelect, ThemeButton, setSOS } from '../components/ui';
 import { signOut } from '../lib/actions';
 import { useT, type Key } from '../lib/i18n';
@@ -69,15 +69,19 @@ export function PilgrimShell() {
             <Namam />
             <span className="hidden font-display text-lg sm:inline">{t('appName')}</span>
           </Link>
-          <div className="flex items-center gap-2">
-            <button type="button" className="btn !min-h-[2.5rem] bg-kumkum !px-3.5 text-white hover:brightness-110" onClick={() => setSOS(true)}>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button type="button" className="btn !min-h-[2.5rem] bg-kumkumfill !px-3.5 text-white hover:brightness-110" onClick={() => setSOS(true)}>
               <Siren className="h-4 w-4" />
-              <span className="hidden sm:inline">{t('sos')}</span>
-              <span className="sm:hidden">SOS</span>
+              <span className="hidden md:inline">{t('sos')}</span>
+              <span className="md:hidden">SOS</span>
             </button>
+            {/* on phones the voice button lives inside the helper */}
+            <HelperButtons voiceClass="!hidden sm:!inline-flex" />
             <LangSelect className="!px-2" />
             <ThemeButton />
-            <SignOut label={t('signOut')} />
+            <span className="hidden sm:inline-flex">
+              <SignOut label={t('signOut')} />
+            </span>
           </div>
         </div>
         <nav className="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-3 pb-2 lg:flex" aria-label="Main">
@@ -110,6 +114,10 @@ export function PilgrimShell() {
               {t(key)}
             </NavLink>
           ))}
+          <button type="button" onClick={() => void signOut()} className="col-span-2 flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold text-muted sm:hidden">
+            <LogOut className="h-4 w-4" />
+            {t('signOut')}
+          </button>
         </div>
       )}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface lg:hidden" aria-label="Main">
@@ -131,7 +139,7 @@ export function PilgrimShell() {
         </button>
       </nav>
 
-      <Companion raised />
+      <Companion />
       <SosDialog />
     </div>
   );
@@ -209,6 +217,7 @@ export function AdminShell() {
             </div>
           </div>
           <div className="flex gap-1 lg:hidden">
+            <HelperButtons labelClass="hidden" />
             <ThemeButton />
             <SignOut label="Sign out" />
           </div>
@@ -225,16 +234,19 @@ export function AdminShell() {
             >
               <Icon className="h-4 w-4" />
               {label}
-              {to === '/admin/alerts' && open > 0 && <span className="ml-auto rounded-full bg-kumkum px-2 text-xs font-bold text-white">{open}</span>}
+              {to === '/admin/alerts' && open > 0 && <span className="ml-auto rounded-full bg-kumkumfill px-2 text-xs font-bold text-white">{open}</span>}
             </NavLink>
           ))}
         </nav>
         <div className="mt-auto hidden items-center justify-between gap-2 p-3 lg:flex">
-          <ThemeButton />
-          <SignOut label="Sign out" />
+          <HelperButtons labelClass="hidden" />
+          <div className="flex gap-1">
+            <ThemeButton />
+            <SignOut label="Sign out" />
+          </div>
         </div>
       </aside>
-      <main key={pathname} className="rise min-w-0 px-4 py-6 lg:pl-8 lg:pr-24">
+      <main key={pathname} className="rise min-w-0 px-4 py-6 lg:px-8">
         <Outlet />
         <p className="mt-10 text-sm text-muted">{demoMode ? 'Concept demo with made-up data. Not an official TTD system.' : 'Concept build. Not an official TTD system.'}</p>
       </main>

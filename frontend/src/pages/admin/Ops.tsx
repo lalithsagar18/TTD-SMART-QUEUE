@@ -243,7 +243,7 @@ export function AdminSettings() {
           </button>
           <button
             type="button"
-            className="btn bg-kumkum text-white"
+            className="btn bg-kumkumfill text-white"
             onClick={() => {
               setConfirming(false);
               resetDemo()

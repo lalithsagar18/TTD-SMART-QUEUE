@@ -31,7 +31,7 @@ export function Forecast() {
   return (
     <div className="space-y-6">
       <PageHead title="Crowd forecast" sub="Expected waiting time by day and hour. The model is a demo rule set, not trained on TTD records." />
-      <div className="grid items-start gap-6 xl:grid-cols-[26rem_1fr]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[26rem_1fr]">
         <section className="panel min-w-0 p-4">
           <CrowdCalendar value={date} onChange={setDate} />
         </section>

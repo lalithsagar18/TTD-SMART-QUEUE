@@ -29,7 +29,7 @@ export function Passes() {
 
       {!mine.length && <p className="text-muted">{t('noPasses')}</p>}
 
-      <div className="grid items-start gap-8 lg:grid-cols-[24rem_1fr]">
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[24rem_1fr]">
         {current && (
           <div>
             <GoldPass booking={current} />
@@ -98,7 +98,7 @@ export function Passes() {
           </button>
           <button
             type="button"
-            className="btn bg-kumkum text-white"
+            className="btn bg-kumkumfill text-white"
             onClick={() => {
               if (current) cancelBooking(current.id).catch(report);
               setChosen(null);

@@ -9,7 +9,7 @@ import { errorText, translate, useT, type Key } from '../lib/i18n';
 import { prefs, useSession } from '../lib/store';
 import { listen } from '../lib/voice';
 import { Conch } from './Art';
-import { Dialog, setSOS, useUI } from './ui';
+import { Dialog, setHelper, setSOS, useUI, type Helper } from './ui';
 
 const ERRORS: Record<string, Key> = {
   unsupported: 'voiceUnsupported',
@@ -27,14 +27,41 @@ interface Message {
   reply?: Reply;
 }
 
-export function Companion({ raised = false }: { raised?: boolean }) {
-  const [panel, setPanel] = useState<'none' | 'chat' | 'voice'>('none');
+/** Opens the helper from a header: by voice, or by typing. */
+export function HelperButtons({ voiceClass = '', labelClass = 'hidden xl:inline', className = '' }: { voiceClass?: string; labelClass?: string; className?: string }) {
+  const { t } = useT();
+  const { helper } = useUI();
+  return (
+    <div className={`flex items-center gap-2 ${className}`}>
+      <button type="button" className={`btn-line !min-h-[2.5rem] !w-10 !px-0 ${voiceClass}`} onClick={() => setHelper('voice')} aria-label={t('voiceTitle')} title={t('voiceTitle')}>
+        <Mic className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        className="btn-line !min-h-[2.5rem] min-w-[2.5rem] !border-gold/60 !px-2.5 text-gold"
+        aria-expanded={helper === 'chat'}
+        onClick={() => setHelper(helper === 'chat' ? 'none' : 'chat')}
+        aria-label={t('guide')}
+        title={t('guide')}
+      >
+        <Conch className="h-5 w-5" />
+        <span className={labelClass}>{t('guide')}</span>
+      </button>
+    </div>
+  );
+}
+
+export function Companion() {
+  const panel = useUI().helper;
+  const setPanel = (next: Helper) => setHelper(next);
   const [messages, setMessages] = useState<Message[]>([]);
   const me = useSession();
   const { t, lang } = useT();
   const navigate = useNavigate();
   const admin = me?.role === 'admin';
   const examples = admin ? ADMIN_EXAMPLES : EXAMPLES[lang];
+  // a panel left open does not come back after signing out
+  useEffect(() => () => setHelper('none'), []);
 
   /** Ask, record the exchange and carry out what needs no confirmation. */
   const run = async (text: string) => {
@@ -52,15 +79,6 @@ export function Companion({ raised = false }: { raised?: boolean }) {
 
   return (
     <>
-      <div className={`fixed right-4 z-40 flex flex-col gap-3 ${raised ? 'bottom-[5.25rem] lg:bottom-5' : 'bottom-5'}`}>
-        <button type="button" className="btn-line !h-12 !w-12 !px-0 bg-surface shadow-xl sm:!h-14 sm:!w-14" onClick={() => setPanel('voice')} aria-label={t('voiceTitle')} title={t('voiceTitle')}>
-          <Mic className="h-5 w-5 sm:h-6 sm:w-6" />
-        </button>
-        <button type="button" className="btn-gold !h-12 !w-12 !px-0 sm:!h-14 sm:!w-14" onClick={() => setPanel(panel === 'chat' ? 'none' : 'chat')} aria-label={t('guide')} title={t('guide')}>
-          <Conch className="h-6 w-6 sm:h-7 sm:w-7" />
-        </button>
-      </div>
-
       {panel === 'chat' && (
         <Chat
           messages={messages}
@@ -74,6 +92,7 @@ export function Companion({ raised = false }: { raised?: boolean }) {
             else if (reply.go && !reply.button) window.setTimeout(() => setPanel('none'), window.innerWidth < 1024 ? 0 : 1400);
           }}
           onOpen={open}
+          onVoice={() => setPanel('voice')}
           onClose={() => setPanel('none')}
         />
       )}
@@ -88,6 +107,7 @@ function Chat({
   admin,
   onSend,
   onOpen,
+  onVoice,
   onClose,
 }: {
   messages: Message[];
@@ -95,6 +115,7 @@ function Chat({
   admin: boolean;
   onSend: (text: string) => void;
   onOpen: (to: string) => void;
+  onVoice: () => void;
   onClose: () => void;
 }) {
   const { t } = useT();
@@ -122,12 +143,15 @@ function Chat({
   return (
     <section
       aria-label={t('guide')}
-      className="rise fixed inset-x-3 bottom-3 z-50 flex h-[min(76vh,36rem)] flex-col overflow-hidden rounded-t-[5rem] rounded-b-2xl border border-gold/50 bg-surface shadow-2xl sm:left-auto sm:right-24 sm:w-[24rem]"
+      className="rise fixed inset-x-3 bottom-3 z-50 flex h-[min(76vh,36rem)] flex-col overflow-hidden rounded-t-[5rem] rounded-b-2xl border border-gold/50 bg-surface shadow-2xl sm:left-auto sm:right-4 sm:w-[24rem]"
     >
       <header className="relative bg-raised px-5 pb-3 pt-5 text-center">
         <Conch className="mx-auto h-8 w-8 text-gold" />
         <h2 className="font-display text-xl">{t('guide')}</h2>
         <p className="text-xs text-muted">{t('guideSub')}</p>
+        <button type="button" className="btn-quiet absolute left-3 top-3 !min-h-0 !p-2" onClick={onVoice} aria-label={t('voiceTitle')} title={t('voiceTitle')}>
+          <Mic className="h-5 w-5" />
+        </button>
         <button type="button" className="btn-quiet absolute right-3 top-3 !min-h-0 !p-2" onClick={onClose} aria-label={t('close')}>
           <X className="h-5 w-5" />
         </button>

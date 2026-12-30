@@ -72,7 +72,7 @@ export function Planner() {
   };
 
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[22rem_1fr]">
+    <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[22rem_1fr]">
       <div>
         <PageHead title={t('planTitle')} sub={t('planSub')} />
         <form onSubmit={make} className="panel space-y-4 p-4">
