@@ -5,7 +5,7 @@ Use https://ttd-smart-queue-live.vercel.app. **Before you start:** open it on tw
 | Time | Show | Say |
 | --- | --- | --- |
 | 0:00 | Pilgrim phone, in తెలుగు. Tap the helper's microphone and say **"రేపటికి దర్శనం బుక్ చేయి"** (book darshan for tomorrow) | "A pilgrim can book by speaking their own language." |
-| 0:20 | Pick a time, type an age, confirm: the golden pass appears | "The pass is signed, so it cannot be forged, and it stays on the phone without a network." |
+| 0:20 | Pick a time, confirm: the family is already filled in, and the golden pass appears | "The pass is signed, so it cannot be forged, and it stays on the phone without a network." |
 | 0:30 | Pilgrim opens **My passes**, today's demo pass. Turn the gate phone to **flight mode**, then scan it | "The hill often loses signal. The gate still knows a real pass." |
 | 0:45 | Scan the same pass again: refused. Turn flight mode off: the gate reports what it did | "No one gets in twice, even offline." |
 | 0:55 | Pilgrim presses **SOS**, medical. Control room: the alert arrives | "Help is one tap, and the control room sees where." |

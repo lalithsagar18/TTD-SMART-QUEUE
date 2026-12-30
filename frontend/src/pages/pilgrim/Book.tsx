@@ -11,11 +11,17 @@ import { calmestHour } from '../../lib/assistant';
 import { chime, ringBell } from '../../lib/audio';
 import { errorText, useT, type Key } from '../../lib/i18n';
 import { DARSHAN, SLOT_HOURS, TYPES, addDays, dateKey, parseKey, waitNow } from '../../lib/sim';
-import { useDB, useSession } from '../../lib/store';
+import { db, useDB, useSession } from '../../lib/store';
 import type { Booking, DarshanType, Person } from '../../lib/types';
 
 const STEPS: Key[] = ['stepType', 'stepDay', 'stepTime', 'stepWho', 'stepReview'];
 const blank = (): Person => ({ name: '', age: 0, gender: 'F' });
+
+/** Who was on this pilgrim's latest pass, so a family types its names and ages only once. */
+function lastPeople(owner: string, name: string): Person[] {
+  const [latest] = db.get().bookings.filter((b) => b.owner === owner).sort((a, b) => b.createdAt - a.createdAt);
+  return latest ? latest.people.map((p) => ({ ...p })) : [{ ...blank(), name }];
+}
 
 export function Book() {
   const me = useSession()!;
@@ -27,7 +33,7 @@ export function Book() {
   const [type, setType] = useState<DarshanType>('ssd');
   const [date, setDate] = useState(() => dateKey(addDays(new Date(), 1)));
   const [slot, setSlot] = useState<number | null>(null);
-  const [people, setPeople] = useState<Person[]>([{ name: me.name, age: 0, gender: 'F' }]);
+  const [people, setPeople] = useState<Person[]>(() => lastPeople(me.id, me.name));
   const [error, setError] = useState('');
   const [done, setDone] = useState<Booking | null>(null);
   const [busy, setBusy] = useState(false);
