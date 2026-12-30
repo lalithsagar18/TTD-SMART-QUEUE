@@ -9,10 +9,10 @@ Use https://ttd-smart-queue-live.vercel.app. **Before you start:** open it on tw
 | 0:30 | Pilgrim opens **My passes**, today's demo pass. Turn the gate phone to **flight mode**, then scan it | "The hill often loses signal. The gate still knows a real pass." |
 | 0:45 | Scan the same pass again: refused. Turn flight mode off: the gate reports what it did | "No one gets in twice, even offline." |
 | 0:55 | Pilgrim presses **SOS**, medical. Control room: the alert arrives | "Help is one tap, and the control room sees where." |
-| 1:05 | Control room, by voice or typing: **"open 4 gates"**, confirm with Yes; then send a ready announcement | "Orders are confirmed before they act, and pilgrims read them in their own language." |
+| 1:05 | Control room, by voice or typing to the helper: **"open one more gate"**, then **Yes, do it**. Under **Announce to pilgrims**, tap a ready message and send it | "Orders are confirmed before they act, and pilgrims read them in their own language." |
 | 1:20 | Show the load test table in the README | "300 bookings at once for 40 places: exactly 40 sold." |
 
-**If something fails on stage:** the control room's Settings has a reset for the demo data. If voice is not heard, type the same words into the helper. A second booking for the same day is refused on purpose: cancel the first, or reset.
+**If something fails on stage:** the control room's Settings has a reset for the demo data. If voice is not heard, type the same words into the helper. A second booking for the same day is refused on purpose: cancel the first, or reset. Between midnight and 3 am (India time) today's demo pass is for 4 am, so the gate calls it too early, as it would in real life.
 
 ## Questions judges ask
 
