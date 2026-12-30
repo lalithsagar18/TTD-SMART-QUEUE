@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { Diya } from '../../components/Art';
+import { CalendarButton } from '../../components/CalendarButton';
 import { BAND_STYLE, PageHead, toast } from '../../components/ui';
 import { nextBooking } from '../../lib/assistant';
 import { formatNumber, useT } from '../../lib/i18n';
-import { COMPARTMENT_CAP, compartments, journey, liveStats, reportTime } from '../../lib/sim';
+import { leaveTime } from '../../lib/reminders';
+import { COMPARTMENT_CAP, compartments, journey, liveStats } from '../../lib/sim';
 import { useDB, useNow, useSession } from '../../lib/store';
 
 export function Queue() {
@@ -18,10 +21,14 @@ export function Queue() {
   const mine = booking?.compartment;
   const j = booking ? journey(booking, now, settings) : null;
 
-  const remind = () => {
+  const [reminding, setReminding] = useState(false);
+
+  // the app reminds by itself while open; this asks to do so as a phone notification too
+  const remind = async () => {
     if (!booking) return;
-    const leave = new Date(reportTime(booking).getTime() - 30 * 60_000);
-    toast(t('reminderSet', { t: time(leave) }));
+    if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
+    setReminding(true);
+    toast(t('reminderOn', { t: time(leaveTime(booking)) }));
   };
 
   return (
@@ -82,10 +89,23 @@ export function Queue() {
         <BellRing className="mx-auto h-9 w-9 text-gold" />
         <h2 className="mt-3 font-display text-2xl">{t('virtualTitle')}</h2>
         <p className="mx-auto mt-2 max-w-sm text-muted">{t('virtualBody')}</p>
-        <button type="button" className="btn-gold mt-5" disabled={!booking} onClick={remind}>
-          {t('remindMe')}
-        </button>
-        {!booking && <p className="mt-2 text-sm text-muted">{t('noPass')}</p>}
+        {booking && reminding ? (
+          <p className="mx-auto mt-4 max-w-sm font-semibold" role="status">
+            {t('reminderOn', { t: time(leaveTime(booking)) })}
+          </p>
+        ) : (
+          <button type="button" className="btn-gold mt-5" disabled={!booking} onClick={remind}>
+            {t('remindMe')}
+          </button>
+        )}
+        {booking ? (
+          <div className="mt-3">
+            <CalendarButton booking={booking} />
+            <p className="mt-2 text-sm text-muted">{t('calendarHint')}</p>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-muted">{t('noPass')}</p>
+        )}
       </section>
     </div>
   );

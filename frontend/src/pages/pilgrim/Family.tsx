@@ -1,15 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { Trash2, UserPlus } from 'lucide-react';
 import { HillMap } from '../../components/HillMap';
+import { ShareLink } from '../../components/ShareLink';
 import { PageHead, report } from '../../components/ui';
-import { addMember, removeMember, setMissing } from '../../lib/actions';
+import { addMember, moveMember, removeMember, setMissing } from '../../lib/actions';
 import { chime } from '../../lib/audio';
 import { useT, type Key } from '../../lib/i18n';
+import { ZONES } from '../../lib/sim';
 import { useDB, useSession } from '../../lib/store';
+import type { ZoneId } from '../../lib/types';
 
 export function Family() {
   const me = useSession()!;
-  const { t } = useT();
+  const { t, time } = useT();
   const family = useDB((d) => d.family).filter((m) => m.owner === me.id);
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
@@ -43,13 +46,26 @@ export function Family() {
                 <p className="truncate font-bold">{m.name}</p>
                 <p className="text-sm text-muted">
                   {m.relation && `${m.relation}, `}
-                  {t(`z_${m.zone}` as Key)}
+                  {m.seenAt ? t('seenAt', { t: time(m.seenAt) }) : t(`z_${m.zone}` as Key)}
                 </p>
               </div>
               <button type="button" className="btn-quiet !min-h-0 !p-2" onClick={() => removeMember(m.id).catch(report)} aria-label={`${t('remove')} ${m.name}`}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
+            <select
+              className="field mt-3 !min-h-[2.75rem] text-sm"
+              aria-label={t('whereIs', { name: m.name })}
+              value={m.zone}
+              onChange={(e) => moveMember(m.id, e.target.value as ZoneId).catch(report)}
+            >
+              {(Object.keys(ZONES) as ZoneId[]).map((z) => (
+                <option key={z} value={z}>
+                  {t(`z_${z}` as Key)}
+                </option>
+              ))}
+            </select>
+            <ShareLink member={m} />
             {m.missing && <p className="mt-3 text-sm font-semibold text-kumkum">{t('missingNote', { zone: t(`z_${m.zone}` as Key) })}</p>}
             <button
               type="button"

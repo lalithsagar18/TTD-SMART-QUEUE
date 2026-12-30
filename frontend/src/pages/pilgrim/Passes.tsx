@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Printer } from 'lucide-react';
+import { CalendarButton } from '../../components/CalendarButton';
 import { GoldPass } from '../../components/GoldPass';
 import { Dialog, PageHead, report } from '../../components/ui';
 import { cancelBooking } from '../../lib/actions';
@@ -38,6 +39,7 @@ export function Passes() {
                 <Printer className="h-4 w-4" />
                 {t('print')}
               </button>
+              {current.status === 'booked' && <CalendarButton booking={current} />}
               {current.status === 'booked' && (
                 <button type="button" className="btn-quiet text-kumkum" onClick={() => setConfirming(true)}>
                   {t('cancelPass')}

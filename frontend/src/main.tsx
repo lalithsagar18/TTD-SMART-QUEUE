@@ -9,6 +9,7 @@ import { useT } from './lib/i18n';
 import { useMeta, usePrefs } from './lib/store';
 import { refresh, startSync } from './lib/sync';
 import { Login } from './pages/Login';
+import { CheckIn } from './pages/CheckIn';
 import { Home } from './pages/pilgrim/Home';
 import { Book } from './pages/pilgrim/Book';
 import { Passes } from './pages/pilgrim/Passes';
@@ -82,6 +83,7 @@ function App() {
       <Suspense fallback={<p className="p-8 text-muted">Opening the control room</p>}>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/f/:key" element={<CheckIn />} />
 
         <Route path="/pilgrim" element={<PilgrimShell />}>
           <Route index element={<Home />} />

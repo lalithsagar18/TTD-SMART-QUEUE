@@ -16,6 +16,8 @@ export interface Reply {
   /** button label for `go`; when set the route is offered instead of opened */
   button?: string;
   sos?: boolean;
+  /** a change that waits for a yes; resolves to what was done */
+  confirm?: () => Promise<string>;
 }
 
 type Three = [string, string, string];
@@ -48,6 +50,35 @@ const PLACES: [RegExp, ZoneId][] = [
   [/compartment|complex|vaikuntam|కంపార్ట్|कम्पार्टमेंट/i, 'complex'],
   [/gate|report|గేట్|गेट/i, 'gate'],
   [/temple|mahadwaram|ఆలయం|మహాద్వారం|मंदिर|महाद्वार/i, 'temple'],
+];
+
+/** Common questions, answered in words; only what the app itself can stand behind. */
+const FAQ: [RegExp, Three, string?][] = [
+  [
+    /\b(park|parking|car|vehicle)\b|పార్కింగ్|पार्किंग|गाड़ी/i,
+    [
+      'This demo has no live parking information. Follow the parking signs at Alipiri and Tirumala, and check the official TTD website for current rules.',
+      'ఈ డెమోలో పార్కింగ్ సమాచారం ప్రత్యక్షంగా లేదు. అలిపిరి, తిరుమలలో పార్కింగ్ సూచికలను అనుసరించండి; తాజా నియమాలు TTD అధికారిక వెబ్‌సైట్‌లో చూడండి.',
+      'इस डेमो में पार्किंग की ताज़ा जानकारी नहीं है। अलिपिरि और तिरुमला में पार्किंग के संकेत देखें, और ताज़ा नियम टीटीडी की आधिकारिक वेबसाइट पर जाँचें।',
+    ],
+  ],
+  [
+    /^(?!.*\b(book|reserve)\b).*(\b(senior|elderly|old age|wheel ?chair|disabled|handicap(ped)?)\b|వృద్ధ|వీల్‌చైర్|వికలాంగ|बुज़ुर्ग|वरिष्ठ|व्हीलचेयर|दिव्यांग)/i,
+    [
+      'Senior and differently abled pilgrims have their own queue: choose it when you book. Ask any volunteer for a wheelchair, and check who qualifies on the official TTD website.',
+      'వృద్ధులు, దివ్యాంగులకు ప్రత్యేక క్యూ ఉంది: బుకింగ్‌లో దాన్ని ఎంచుకోండి. వీల్‌చైర్ కోసం ఏ సేవకుడినైనా అడగండి; అర్హత TTD అధికారిక వెబ్‌సైట్‌లో చూడండి.',
+      'वरिष्ठ और दिव्यांग श्रद्धालुओं की अलग कतार है: बुकिंग में उसे चुनें। व्हीलचेयर के लिए किसी भी स्वयंसेवक से कहें, और पात्रता टीटीडी की आधिकारिक वेबसाइट पर देखें।',
+    ],
+    '/pilgrim/book?type=priority',
+  ],
+  [
+    /\b(water|toilet|washroom|restroom|bathroom)\b|మంచినీ|తాగునీ|నీళ్ళు|నీళ్లు|టాయిలెట్|మరుగుదొడ్|पानी|शौचालय/i,
+    [
+      'Drinking water and toilets are in the queue compartments. Ask a volunteer for the nearest one.',
+      'క్యూ కంపార్ట్‌మెంట్లలో తాగునీరు, టాయిలెట్లు ఉన్నాయి. దగ్గరలోనిది ఎక్కడో సేవకుడిని అడగండి.',
+      'पीने का पानी और शौचालय कतार के कम्पार्टमेंट में हैं। सबसे पास वाला किसी स्वयंसेवक से पूछें।',
+    ],
+  ],
 ];
 
 function typeIn(text: string): DarshanType {
@@ -133,32 +164,58 @@ export function nextBooking(owner: string) {
     .sort((a, b) => Number(b.status === 'checkedIn') - Number(a.status === 'checkedIn') || +slotTime(a) - +slotTime(b))[0];
 }
 
+const isQuestion = (text: string) =>
+  /\?\s*$|^(how|what|where|when|which|why|who|is|are|am|can|could|should|would|will|do|does|did|has|have)\b|ఎక్కడ|ఎలా|ఎప్పుడు|कहाँ|कहां|कैसे|कब|क्या/i.test(text.trim());
+
 /** Voice and typed commands for the control room, in English. */
 async function askAdmin(text: string): Promise<Reply> {
   const s = db.get().settings;
   const stats = liveStats(Date.now(), s);
   const wait = (patch = s) => formatDuration('en', waitNow('ssd', Date.now(), patch));
 
-  const cast = text.match(/^(?:broadcast|announce)\b[:,]?\s*(.+)$/i);
+  // only a plain order changes anything, and only after a yes; a question never does
+  const order = isQuestion(text) ? '' : text.replace(/^(?:please|kindly|ok(?:ay)?|hey)[,\s]+/i, '');
+  const cast = order.match(/^(?:broadcast|announce)\b[:,]?\s*(.+)$/i);
   if (cast) {
     if (cast[1].length > 160) return { text: 'Keep an announcement under 160 characters.' };
-    await broadcast({ text: cast[1] });
-    return { text: `Announcement sent to pilgrims: ${cast[1]}` };
+    return {
+      text: `Send this to every pilgrim? "${cast[1]}"`,
+      confirm: async () => {
+        await broadcast({ text: cast[1] });
+        return 'Announcement sent to pilgrims.';
+      },
+    };
   }
-  const gate = text.match(/\b(open|close)\b.*\bgate/i);
+  const gate = order.match(/^(open|close)\b.*\bgates?\b/i);
   if (gate) {
     const open = gate[1].toLowerCase() === 'open';
     // "open 4 gates" and "open gate 4" say how many should be open; otherwise it is one more or one fewer
-    const named = open ? text.match(/\b([1-6])\s+gates\b|\bgate\s+([1-6])\b/i) : null;
+    const named = open ? order.match(/\b([1-6])\s+gates\b|\bgate\s+([1-6])\b/i) : null;
     const gatesOpen = Math.min(6, Math.max(1, named ? Number(named[1] ?? named[2]) : s.gatesOpen + (open ? 1 : -1)));
-    await updateSettings({ gatesOpen });
-    return { text: `${gatesOpen} gates are open now. Sarva Darshan wait is about ${wait({ ...s, gatesOpen })}.` };
+    if (gatesOpen === s.gatesOpen) return { text: `${gatesOpen} gates are open already.` };
+    return {
+      text: `Have ${gatesOpen} gates open instead of ${s.gatesOpen}? Sarva Darshan wait would be about ${wait({ ...s, gatesOpen })}.`,
+      confirm: async () => {
+        await updateSettings({ gatesOpen });
+        return `${gatesOpen} gates are open now.`;
+      },
+    };
   }
-  if (/festival/i.test(text)) {
-    const festival = !/\b(off|stop|end|disable)\b/i.test(text);
-    await updateSettings({ festival });
-    return { text: `Festival mode is ${festival ? 'on' : 'off'}. Sarva Darshan wait is about ${wait({ ...s, festival })}.` };
+  const mode = order.match(/^(?:(?:turn|switch) (on|off) festival|festival(?: mode)? (on|off)|(?:turn|switch) festival(?: mode)? (on|off)|(enable|start|disable|stop|end) festival)/i);
+  if (mode) {
+    const word = (mode[1] ?? mode[2] ?? mode[3] ?? mode[4]).toLowerCase();
+    const festival = ['on', 'enable', 'start'].includes(word);
+    if (festival === s.festival) return { text: `Festival mode is ${festival ? 'on' : 'off'} already.` };
+    return {
+      text: `Turn festival mode ${festival ? 'on' : 'off'}? Sarva Darshan wait would be about ${wait({ ...s, festival })}.`,
+      confirm: async () => {
+        await updateSettings({ festival });
+        return `Festival mode is ${festival ? 'on' : 'off'}.`;
+      },
+    };
   }
+  if (/festival/i.test(text)) return { text: `Festival mode is ${s.festival ? 'on' : 'off'}. Say "festival mode ${s.festival ? 'off' : 'on'}" to change it.` };
+  if (/\bgates?\b/i.test(text)) return { text: `${s.gatesOpen} gates are open. Say "open one more gate" or "close a gate" to change that.` };
   const pages: [RegExp, string, string][] = [
     [/alert|incident|emergenc/i, '/admin/alerts', `${db.get().alerts.filter((a) => a.status !== 'resolved').length} alerts need attention.`],
     [/forecast|predict|tomorrow/i, '/admin/forecast', 'Opening the crowd forecast.'],
@@ -256,8 +313,9 @@ export async function ask(raw: string): Promise<Reply> {
       .filter(Boolean)
       .join(', ');
     return {
-      text: say(`Opening booking: ${chosen}.`, `బుకింగ్ తెరుస్తున్నాను: ${chosen}.`, `बुकिंग खोल रहा हूँ: ${chosen}।`),
+      text: say(`Booking: ${chosen}.`, `బుకింగ్: ${chosen}.`, `बुकिंग: ${chosen}।`),
       go: `/pilgrim/book?${query}`,
+      button: isQuestion(text) ? t('book') : undefined,
     };
   }
 
@@ -289,6 +347,9 @@ export async function ask(raw: string): Promise<Reply> {
     return { text: `${t('waitTimes')}.\n${lines.join('\n')}`, go: '/pilgrim/queue', button: t('queue') };
   }
 
+  const faq = FAQ.find(([re]) => re.test(text));
+  if (faq) return { text: say(...faq[1]), go: faq[2], button: faq[2] ? t('book') : undefined };
+
   if (RE.dress.test(text)) {
     return {
       text: say(
@@ -314,9 +375,10 @@ export async function ask(raw: string): Promise<Reply> {
     const name = place ? t(`z_${place}` as Key) : '';
     return {
       text: place
-        ? say(`Showing the way to the ${name}.`, `${name}కి దారి చూపిస్తున్నాను.`, `${name} का रास्ता दिखा रहा हूँ।`)
-        : say('Opening the temple map.', 'ఆలయ మ్యాప్ తెరుస్తున్నాను.', 'मंदिर का नक्शा खोल रहा हूँ।'),
+        ? say(`The ${name} is marked on the temple map.`, `ఆలయ మ్యాప్‌లో ఇది గుర్తించి ఉంది: ${name}.`, `${name} मंदिर के नक्शे पर दिखाया गया है।`)
+        : say('The temple map shows every place and how busy it is.', 'ఆలయ మ్యాప్‌లో ప్రతి చోటు, అక్కడి రద్దీ కనిపిస్తాయి.', 'मंदिर के नक्शे पर हर जगह और वहाँ की भीड़ दिखती है।'),
       go: place ? `/pilgrim/map?to=${place}` : '/pilgrim/map',
+      button: isQuestion(text) ? t('map') : undefined,
     };
   }
 

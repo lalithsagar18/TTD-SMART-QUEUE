@@ -25,6 +25,23 @@ interface Message {
   from: 'me' | 'bot';
   text: string;
   reply?: Reply;
+  /** a yes or no has been given */
+  answered?: boolean;
+}
+
+/** Yes or no for a change the helper is about to make. */
+function Confirm({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
+  const { t } = useT();
+  return (
+    <div className="mt-2 flex gap-2">
+      <button type="button" className="btn-gold !min-h-[2.5rem] flex-1 text-sm" onClick={() => onAnswer(true)}>
+        {t('yesDo')}
+      </button>
+      <button type="button" className="btn-line !min-h-[2.5rem] flex-1 text-sm" onClick={() => onAnswer(false)}>
+        {t('noThanks')}
+      </button>
+    </div>
+  );
 }
 
 /** Opens the helper from a header: by voice, or by typing. */
@@ -72,6 +89,15 @@ export function Companion() {
     else if (reply.go && !reply.button) navigate(reply.go);
     return reply;
   };
+  /** Carry out, or drop, a change that was waiting for an answer. */
+  const answer = async (reply: Reply, yes: boolean) => {
+    setMessages((m) => m.map((x) => (x.reply === reply ? { ...x, answered: true } : x)));
+    const lang = admin ? 'en' : prefs.get().lang;
+    const text = yes ? await reply.confirm!().catch((e) => errorText(lang, e)) : 'OK, nothing was changed.';
+    setMessages((m) => [...m, { from: 'bot', text }]);
+    if (prefs.get().speak) speak(text, lang);
+    return text;
+  };
   const open = (to: string) => {
     navigate(to);
     setPanel('none');
@@ -92,11 +118,12 @@ export function Companion() {
             else if (reply.go && !reply.button) window.setTimeout(() => setPanel('none'), window.innerWidth < 1024 ? 0 : 1400);
           }}
           onOpen={open}
+          onAnswer={answer}
           onVoice={() => setPanel('voice')}
           onClose={() => setPanel('none')}
         />
       )}
-      {panel === 'voice' && <Voice examples={examples} run={run} onOpen={open} onClose={() => setPanel('none')} admin={admin} />}
+      {panel === 'voice' && <Voice examples={examples} run={run} answer={answer} onOpen={open} onClose={() => setPanel('none')} admin={admin} />}
     </>
   );
 }
@@ -107,6 +134,7 @@ function Chat({
   admin,
   onSend,
   onOpen,
+  onAnswer,
   onVoice,
   onClose,
 }: {
@@ -115,6 +143,7 @@ function Chat({
   admin: boolean;
   onSend: (text: string) => void;
   onOpen: (to: string) => void;
+  onAnswer: (reply: Reply, yes: boolean) => void;
   onVoice: () => void;
   onClose: () => void;
 }) {
@@ -174,6 +203,7 @@ function Chat({
           <div key={i} className={m.from === 'me' ? 'flex justify-end' : ''}>
             <div className={`max-w-[88%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm ${m.from === 'me' ? 'rounded-br-sm bg-goldfill font-semibold text-ongold' : 'rounded-bl-sm bg-raised'}`}>
               {m.text}
+              {m.reply?.confirm && !m.answered && <Confirm onAnswer={(yes) => onAnswer(m.reply!, yes)} />}
               {m.reply?.button && m.reply.go && (
                 <button type="button" className="btn-line mt-2 !min-h-[2.25rem] w-full text-sm" onClick={() => onOpen(m.reply!.go!)}>
                   {m.reply.button}
@@ -198,12 +228,14 @@ function Chat({
 function Voice({
   examples,
   run,
+  answer,
   onOpen,
   onClose,
   admin,
 }: {
   examples: string[];
   run: (text: string) => Promise<Reply>;
+  answer: (reply: Reply, yes: boolean) => Promise<string>;
   onOpen: (to: string) => void;
   onClose: () => void;
   admin: boolean;
@@ -294,6 +326,7 @@ function Voice({
       <div aria-live="polite" className="mt-3 max-w-xl">
         {heard && <p className="font-display text-2xl">{heard}</p>}
         {reply && <p className="mt-3 whitespace-pre-line rounded-2xl bg-raised px-4 py-3 text-left">{reply.text}</p>}
+        {reply?.confirm && <Confirm onAnswer={async (yes) => setReply({ text: await answer(reply, yes) })} />}
         {reply?.button && reply.go && (
           <button type="button" className="btn-gold mt-3" onClick={() => onOpen(reply.go!)}>
             {reply.button}

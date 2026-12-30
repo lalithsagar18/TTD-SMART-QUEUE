@@ -27,6 +27,7 @@ import { Companion, HelperButtons, SosDialog } from '../components/Companion';
 import { LangSelect, ThemeButton, setSOS } from '../components/ui';
 import { signOut } from '../lib/actions';
 import { useT, type Key } from '../lib/i18n';
+import { useLeaveReminder } from '../lib/reminders';
 import { useDB, useMeta, useSession } from '../lib/store';
 import type { Role } from '../lib/types';
 
@@ -59,6 +60,7 @@ export function PilgrimShell() {
   const { t } = useT();
   const [more, setMore] = useState(false);
   const { pathname } = useLocation();
+  useLeaveReminder();
   if (!session) return <Navigate to="/login" replace />;
 
   return (

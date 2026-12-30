@@ -76,7 +76,7 @@ export function Home() {
               <p className="mt-3 text-balance font-display text-2xl leading-snug sm:text-3xl">
                 {j.stage === 6 ? t('st6') : moving ? t('darshanIn', { t: duration(j.left) }) : t('yourSlot', { when: `${day(parseKey(booking.date))}, ${hour(booking.hour)}` })}
               </p>
-              <p className="mt-3 text-muted">{t(`g${j.stage}` as Key)}</p>
+              <p className="mt-3 text-muted">{t(!moving && j.stage === 0 && now >= reportTime(booking).getTime() ? 'goNow' : (`g${j.stage}` as Key))}</p>
               <dl className="mt-4 w-full space-y-1.5 border-t border-line pt-4 text-sm">
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">{t(booking.type)}</dt>
