@@ -60,18 +60,6 @@ It starts in **demo mode**: anyone with the link can sign in as the control room
 
 Vercel keeps no disk, so the database is required. It may also run several copies of the server: a screen can then take up to 10 seconds to show someone else's change, and the limits on repeated sign-in attempts are counted per copy. Pick a function region near the database.
 
-## Put it online (Render)
-
-The repository has a `Dockerfile` and a `render.yaml`.
-
-1. Sign in at render.com with your GitHub account.
-2. Choose New, then Blueprint, and pick this repository.
-3. Wait for the first build and open the address Render gives you.
-
-It starts in **demo mode**: anyone with the link can sign in as the control room, so enter only made-up data.
-
-On Render's free plan the service sleeps after 15 minutes without visitors and takes about a minute to wake. Its disk is also wiped on every sleep, restart and new deploy, so bookings and sign-ins go back to the starting demo data. To keep data, set `DATABASE_URL` to a Postgres database.
-
 ## Turning demo mode off
 
 Do this on a fresh database (locally, delete `backend/data`). Set:
