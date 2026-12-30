@@ -27,6 +27,8 @@ OTP_WINDOW_MS = 10 * 60_000
 OTP_PER_CALLER = 5  # codes one caller can ask for one number
 OTP_PER_NUMBER = 15  # codes all callers together can ask for one number
 OTP_ATTEMPTS = 5
+OTP_PER_DAY = 30  # codes one number can be sent in a day, which caps how often it can be guessed at
+VERIFY_PER_CALLER = 60  # codes one caller can try in ten minutes, across all numbers
 
 
 def _otp_hash(config: Config, mobile: str, code: str) -> str:
@@ -39,6 +41,7 @@ def request_otp(body: OtpRequest, request: Request, db: Session = Depends(get_db
     limiter.hit(db, f"otp-ip:{ip}", 30, 600)
     # counted per caller too, so one person cannot use up a number's codes and keep its owner out
     limiter.hit(db, f"otp:{ip}:{body.mobile}", OTP_PER_CALLER, 600)
+    limiter.hit(db, f"otp-day:{body.mobile}", OTP_PER_DAY, 86_400)
     now = clock.now_ms()
     db.query(OtpCode).filter(OtpCode.created_at < now - 24 * 3_600_000).delete()
     recent = db.scalar(
@@ -55,13 +58,14 @@ def request_otp(body: OtpRequest, request: Request, db: Session = Depends(get_db
             raise ApiError(503, "no_sms", "SMS is not set up yet, so a code cannot be sent.")
 
     db.execute(update(OtpCode).where(OtpCode.mobile == body.mobile).values(used=True))  # only the newest code works
-    db.add(OtpCode(mobile=body.mobile, code_hash=_otp_hash(config, body.mobile, code), expires_at=now + OTP_LIFE_MS))
+    db.add(OtpCode(mobile=body.mobile, code_hash=_otp_hash(config, body.mobile, code), expires_at=now + OTP_LIFE_MS, created_at=now))
     db.commit()
     return {"sent": True, "demoCode": code} if config.demo_mode else {"sent": True}
 
 
 @router.post("/verify")
-def verify_otp(body: OtpVerify, db: Session = Depends(get_db), config: Config = Depends(get_config)):
+def verify_otp(body: OtpVerify, request: Request, db: Session = Depends(get_db), config: Config = Depends(get_config)):
+    request.app.state.limiter.hit(db, f"otp-try:{client_ip(request)}", VERIFY_PER_CALLER, 600)
     row = db.scalar(
         select(OtpCode).where(OtpCode.mobile == body.mobile, OtpCode.used.is_(False)).order_by(OtpCode.id.desc()).limit(1)
     )

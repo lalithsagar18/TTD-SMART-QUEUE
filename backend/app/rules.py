@@ -115,6 +115,14 @@ def create_booking(
     if not 1 <= len(people) <= MAX_PEOPLE:
         raise ApiError(400, "invalid", f"A pass is for 1 to {MAX_PEOPLE} people.")
     day_taken = ApiError(409, "day_taken", "You already have a pass for this day. Cancel it before booking again.")
+    # a pass that was never used and can no longer get in gives up its day
+    unused = select(Booking).where(Booking.account_id == account.id, Booking.date == day, Booking.status == "booked")
+    for old in db.scalars(unused).all():
+        if admission_window(old.date, old.hour)[1] <= clock.now_ist():
+            # only the request that actually cancels it gives the place back
+            freed = db.execute(update(Booking).where(Booking.id == old.id, Booking.status == "booked").values(status="cancelled"))
+            if freed.rowcount == 1:
+                release_slot(db, old)
     if has_pass_on(db, account.id, day):
         raise day_taken
 
@@ -227,6 +235,9 @@ def verify_pass(
         raise ApiError(400, "invalid", "That offline check is too old, or from the future.")
 
     presented = read_pass(secret, raw)
+    # a phone with no network admits on a genuine QR only, so a typed code cannot come from such a check
+    if offline and not presented.signed and not presented.problem:
+        raise ApiError(400, "invalid", "Only a scanned QR can be reported from a check made offline.")
     booking = None if presented.problem else db.scalar(select(Booking).where(Booking.code == presented.code))
     at = dt.datetime.fromtimestamp(offline_at / 1000, clock.IST) if offline else clock.now_ist()
 

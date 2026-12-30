@@ -1,10 +1,10 @@
 /** Pilgrim records and reports. */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Diya } from '../../components/Art';
 import { Dialog, PageHead, report, toast } from '../../components/ui';
-import { cancelBooking } from '../../lib/actions';
+import { cancelBooking, findBookings } from '../../lib/actions';
 import { formatDay, formatHour, formatNumber, tagText, translate, useT, type Key } from '../../lib/i18n';
 import { addDays, dateKey, parseKey } from '../../lib/sim';
 import { useDB, useMeta } from '../../lib/store';
@@ -31,6 +31,22 @@ function download(name: string, rows: (string | number)[][]) {
   URL.revokeObjectURL(url);
 }
 
+const PAGE = 50; // what one request to the server gives back
+const CSV_MOST = 5000;
+
+/** The first `most` bookings that match, fetched a page at a time. */
+async function fetchRows(q: string, status: string, most: number) {
+  const rows: Booking[] = [];
+  let total = 0;
+  do {
+    const page = await findBookings(q, status, rows.length);
+    total = page.total;
+    if (!page.bookings.length) break;
+    rows.push(...page.bookings);
+  } while (rows.length < Math.min(total, most));
+  return { total, rows };
+}
+
 export function Pilgrims() {
   const { t, lang, day, hour } = useT();
   const all = useDB((d) => d.bookings);
@@ -38,18 +54,41 @@ export function Pilgrims() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'all' | BookingStatus>('all');
   const [open, setOpen] = useState<Booking | null>(null);
-  const q = query.trim().toLowerCase();
-  const rows = all.filter((b) => (status === 'all' || b.status === status) && (!q || b.code.toLowerCase().includes(q) || b.people.some((p) => p.name.toLowerCase().includes(q))));
+  const [shown, setShown] = useState(PAGE);
+  const [found, setFound] = useState<{ total: number; rows: Booking[] } | null>(null);
+  const q = query.trim();
+  const wanted = status === 'all' ? '' : status;
+
+  // every booking is searched on the server; what the screen already holds only carries the newest
+  useEffect(() => setShown(PAGE), [q, wanted]);
+  useEffect(() => {
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      fetchRows(q, wanted, shown)
+        .then((next) => alive && setFound(next))
+        .catch(report);
+    }, 250); // not on every letter typed
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [q, wanted, shown, all]);
+  const rows = found?.rows ?? [];
+  const total = found?.total ?? 0;
 
   return (
     <div className="space-y-5">
-      <PageHead title={t('c_pilgrims')} sub={`${t('c_match', { n: formatNumber(rows.length) })}${demoMode ? ` ${t('c_sample')}` : ''}`}>
+      <PageHead title={t('c_pilgrims')} sub={found ? `${t('c_match', { n: formatNumber(total) })}${demoMode ? ` ${t('c_sample')}` : ''}` : ''}>
         <button
           type="button"
           className="btn-line"
           onClick={() => {
-            download('pilgrims.csv', [['Code', 'Lead pilgrim', 'People', 'Darshan', 'Date', 'Time', 'Status'], ...rows.map((b) => [b.code, b.people[0].name, b.people.length, translate('en', b.type), b.date, formatHour('en', b.hour), translate('en', STATUS[b.status].key)])]);
-            toast(t('c_downloaded', { n: rows.length }));
+            fetchRows(q, wanted, CSV_MOST)
+              .then(({ rows: every }) => {
+                download('pilgrims.csv', [['Code', 'Lead pilgrim', 'People', 'Darshan', 'Date', 'Time', 'Status'], ...every.map((b) => [b.code, b.people[0].name, b.people.length, translate('en', b.type), b.date, formatHour('en', b.hour), translate('en', STATUS[b.status].key)])]);
+                toast(t('c_downloaded', { n: every.length }));
+              })
+              .catch(report);
           }}
         >
           <Download className="h-4 w-4" />
@@ -81,7 +120,7 @@ export function Pilgrims() {
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, 60).map((b) => (
+            {rows.map((b) => (
               <tr key={b.id} className="border-b border-line/50 hover:bg-raised">
                 <td className="px-4 py-2.5">
                   <button type="button" className="-my-1 py-1 font-bold text-gold underline-offset-2 hover:underline" onClick={() => setOpen(b)}>
@@ -103,8 +142,13 @@ export function Pilgrims() {
             ))}
           </tbody>
         </table>
-        {!rows.length && <p className="p-5 text-muted">{t('c_noMatch')}</p>}
+        {found && !rows.length && <p className="p-5 text-muted">{t('c_noMatch')}</p>}
       </div>
+      {rows.length < total && (
+        <button type="button" className="btn-line" onClick={() => setShown(rows.length + PAGE)}>
+          {t('c_showMore')}
+        </button>
+      )}
 
       <Dialog open={!!open} onClose={() => setOpen(null)} title={open?.code ?? ''}>
         {open && (
@@ -211,7 +255,7 @@ export function Reports() {
 
         <section className="panel p-5">
           <h2 className="font-display text-2xl">{t('c_said')}</h2>
-          <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto">
+          <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto" tabIndex={0} aria-label={t('c_said')}>
             {feedback.map((f) => (
               <li key={f.id} className="py-3">
                 <p className="text-sm font-bold text-gold">

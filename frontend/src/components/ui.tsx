@@ -1,6 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { Moon, Sun, X } from 'lucide-react';
-import { errorText } from '../lib/i18n';
+import { errorText, useT } from '../lib/i18n';
 import { prefs, usePrefs } from '../lib/store';
 import type { Lang } from '../lib/types';
 
@@ -51,6 +51,7 @@ export function Toasts() {
 }
 
 export function Dialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  const { t } = useT();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -69,7 +70,7 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
         <div className="p-6">
           <div className="mb-4 flex items-start justify-between gap-3">
             <h2 className="font-display text-2xl">{title}</h2>
-            <button type="button" className="btn-quiet !min-h-0 !p-2" onClick={onClose} aria-label="Close">
+            <button type="button" className="btn-quiet !min-h-0 !p-2" onClick={onClose} aria-label={t('close')}>
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -78,6 +79,19 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
       )}
     </dialog>
   );
+}
+
+/** Arrow keys move through a set of radio buttons and choose, as they do with the browser's own. */
+export function radioKeys(e: KeyboardEvent<HTMLElement>) {
+  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+  if (!step) return;
+  const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')];
+  const at = all.indexOf(document.activeElement as HTMLButtonElement);
+  if (at < 0) return;
+  e.preventDefault();
+  const next = all[(at + step + all.length) % all.length];
+  next.focus();
+  next.click();
 }
 
 export function Segmented<T extends string>({
@@ -94,7 +108,7 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`flex gap-1 rounded-full border border-line bg-bg/50 p-1 ${className}`}>
+    <div role="radiogroup" aria-label={label} onKeyDown={radioKeys} className={`flex gap-1 rounded-full border border-line bg-bg/50 p-1 ${className}`}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -135,9 +149,10 @@ export const LANGS: { value: Lang; label: string }[] = [
 
 export function LangSelect({ className = '' }: { className?: string }) {
   const { lang } = usePrefs();
+  const { t } = useT();
   return (
     <select
-      aria-label="Language"
+      aria-label={t('language')}
       value={lang}
       onChange={(e) => prefs.set((p) => ({ ...p, lang: e.target.value as Lang }))}
       className={`min-h-[2.5rem] rounded-full border border-line bg-surface px-3 text-sm font-semibold text-ink ${className}`}
@@ -153,13 +168,15 @@ export function LangSelect({ className = '' }: { className?: string }) {
 
 export function ThemeButton() {
   const { theme } = usePrefs();
+  const { t } = useT();
+  const other = t(theme === 'night' ? 'dawn' : 'night');
   return (
     <button
       type="button"
       className="btn-line !min-h-[2.5rem] !w-10 !px-0"
       onClick={() => prefs.set((p) => ({ ...p, theme: p.theme === 'night' ? 'day' : 'night' }))}
-      aria-label={theme === 'night' ? 'Switch to the dawn look' : 'Switch to the night look'}
-      title={theme === 'night' ? 'Dawn look' : 'Night look'}
+      aria-label={`${t('look')}: ${other}`}
+      title={`${t('look')}: ${other}`}
     >
       {theme === 'night' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>

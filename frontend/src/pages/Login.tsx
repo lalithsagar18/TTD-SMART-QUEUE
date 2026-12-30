@@ -101,11 +101,11 @@ export function Login() {
         <header className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Namam />
-            <span className="truncate font-display text-base sm:text-xl">{t('appName')}</span>
+            <span className="min-w-0 font-display text-base leading-tight sm:text-xl">{t('appName')}</span>
           </div>
           <div className="flex gap-2">
             {install && (
-              <button type="button" className="btn-quiet !min-h-[2.5rem] !px-3" onClick={install} title={t('install')} aria-label={t('install')}>
+              <button type="button" className="btn-quiet !hidden !min-h-[2.5rem] !px-3 sm:!inline-flex" onClick={install} title={t('install')} aria-label={t('install')}>
                 <Download className="h-4 w-4" />
               </button>
             )}
@@ -253,6 +253,13 @@ export function Login() {
             </span>
             {t('waitNow')}: <strong>{duration(waitNow('ssd', now, settings))}</strong>
           </p>
+          {install && (
+            // the header has no room for this on a phone
+            <button type="button" className="btn-quiet !min-h-[2.5rem] sm:!hidden" onClick={install}>
+              <Download className="h-4 w-4" />
+              {t('install')}
+            </button>
+          )}
           <p className="rounded-full bg-bg/70 px-3 py-1.5 text-muted backdrop-blur">{t('notOfficial')}</p>
         </footer>
       </div>

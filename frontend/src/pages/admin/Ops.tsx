@@ -229,7 +229,7 @@ export function AdminSettings() {
       <div className="panel p-5">
         <h2 className="font-display text-2xl">{t('c_changes')}</h2>
         {!audit.length && <p className="mt-1 text-muted">{t('c_noChanges')}</p>}
-        <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto">
+        <ul className="mt-2 max-h-72 divide-y divide-line overflow-y-auto" tabIndex={0} aria-label={t('c_changes')}>
           {audit.map((a) => (
             <li key={a.id} className="py-2 text-sm">
               <p className="font-semibold">{auditText(lang, a.action)}</p>

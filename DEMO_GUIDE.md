@@ -7,7 +7,7 @@ Use https://ttd-smart-queue-live.vercel.app. **Before you start:** open it on tw
 | 0:00 | Pilgrim phone, in తెలుగు. Tap the helper's microphone and say **"రేపటికి దర్శనం బుక్ చేయి"** (book darshan for tomorrow) | "A pilgrim can book by speaking their own language." |
 | 0:20 | Pick a time, confirm: the family is already filled in, and the golden pass appears | "The pass is signed, so it cannot be forged, and it stays on the phone without a network." |
 | 0:30 | Pilgrim opens **My passes**, today's demo pass. Turn the gate phone to **flight mode**, then scan it | "The hill often loses signal. The gate still knows a real pass." |
-| 0:45 | Scan the same pass again: refused. Turn flight mode off: the gate reports what it did | "No one gets in twice, even offline." |
+| 0:45 | Scan the same pass again: refused. Turn flight mode off: the gate reports what it did | "A gate never admits a pass twice, even with no network." |
 | 0:55 | Pilgrim presses **SOS**, medical. Control room: the alert arrives | "Help is one tap, and the control room sees where." |
 | 1:05 | Control room, by voice or typing to the helper: **"open one more gate"**, then **Yes, do it**. Under **Announce to pilgrims**, tap a ready message and send it | "Orders are confirmed before they act, and pilgrims read them in their own language." |
 | 1:20 | Show the load test table in the README | "300 bookings at once for 40 places: exactly 40 sold." |
@@ -19,5 +19,5 @@ Use https://ttd-smart-queue-live.vercel.app. **Before you start:** open it on tw
 - **Is this real TTD data?** No. It is a concept; the figures are made up or estimated, and the screens say so.
 - **What if two people take the last place?** The database reserves places in one statement; the load test shows it never oversells.
 - **What if the network fails at the gate?** The gate checks the signature itself and syncs later.
-- **What stops a screenshot being shared?** A pass admits once; after that every gate refuses it, and the gate shows the number of people and the compartment.
+- **What stops a screenshot being shared?** A pass admits once, and the gate shows the number of people and the compartment. With no network each gate remembers what it let in; if a second offline gate lets the same pass in, the control room is alerted when they report.
 - **What would it take to run for real?** An SMS provider, real staff accounts with demo mode off, TTD's own queue data for the forecast, and a security review.

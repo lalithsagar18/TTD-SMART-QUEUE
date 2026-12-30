@@ -100,7 +100,7 @@ export function PilgrimShell() {
             </span>
           </div>
         </div>
-        <nav className="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-3 pb-2 lg:flex" aria-label="Main">
+        <nav className="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-3 pb-2 lg:flex" aria-label={t('mainMenu')}>
           {PILGRIM_NAV.map(({ to, key, Icon }) => (
             <NavLink
               key={to}
@@ -136,7 +136,7 @@ export function PilgrimShell() {
           </button>
         </div>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface lg:hidden" aria-label="Main">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface lg:hidden" aria-label={t('mainMenu')}>
         {PILGRIM_NAV.slice(0, 4).map(({ to, key, Icon }) => (
           <NavLink
             key={to}

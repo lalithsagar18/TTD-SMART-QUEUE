@@ -15,10 +15,12 @@ import { db, useDB, useSession } from '../../lib/store';
 import type { Booking, DarshanType, Person } from '../../lib/types';
 
 const STEPS: Key[] = ['stepType', 'stepDay', 'stepTime', 'stepWho', 'stepReview'];
-const blank = (): Person => ({ name: '', age: 0, gender: 'F' });
+/** A person still being typed in: gender stays empty until chosen, so nobody is put down as one by default. */
+type Draft = Omit<Person, 'gender'> & { gender: Person['gender'] | '' };
+const blank = (): Draft => ({ name: '', age: 0, gender: '' });
 
 /** Who was on this pilgrim's latest pass, so a family types its names and ages only once. */
-function lastPeople(owner: string, name: string): Person[] {
+function lastPeople(owner: string, name: string): Draft[] {
   const [latest] = db.get().bookings.filter((b) => b.owner === owner).sort((a, b) => b.createdAt - a.createdAt);
   return latest ? latest.people.map((p) => ({ ...p })) : [{ ...blank(), name }];
 }
@@ -33,7 +35,7 @@ export function Book() {
   const [type, setType] = useState<DarshanType>('ssd');
   const [date, setDate] = useState(() => dateKey(addDays(new Date(), 1)));
   const [slot, setSlot] = useState<number | null>(null);
-  const [people, setPeople] = useState<Person[]>(() => lastPeople(me.id, me.name));
+  const [people, setPeople] = useState<Draft[]>(() => lastPeople(me.id, me.name));
   const [error, setError] = useState('');
   const [done, setDone] = useState<Booking | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,14 +65,15 @@ export function Book() {
     setStep(to);
   };
   const goNext = () => {
-    if (step === 3 && people.some((p) => !p.name.trim() || p.age < 1 || p.age > 120)) return setError(t('needNames'));
+    if (step === 3 && people.some((p) => !p.name.trim() || p.age < 1 || p.age > 120 || !p.gender)) return setError(t('needNames'));
     go(step + 1);
   };
   const confirm = async () => {
     setError('');
     setBusy(true);
     try {
-      const booking = await createBooking({ type, date, hour: slot!, people: people.map((p) => ({ ...p, name: p.name.trim() })) });
+      // the review step is only reached once every gender is chosen
+      const booking = await createBooking({ type, date, hour: slot!, people: people.map((p) => ({ ...p, name: p.name.trim() }) as Person) });
       ringBell();
       window.setTimeout(() => chime(true), 500);
       setDone(booking);
@@ -81,7 +84,7 @@ export function Book() {
       setBusy(false);
     }
   };
-  const patch = (i: number, change: Partial<Person>) => setPeople(people.map((p, k) => (k === i ? { ...p, ...change } : p)));
+  const patch = (i: number, change: Partial<Draft>) => setPeople(people.map((p, k) => (k === i ? { ...p, ...change } : p)));
 
   if (done) {
     return (
@@ -106,7 +109,7 @@ export function Book() {
     <div className="mx-auto max-w-3xl">
       <PageHead title={t(STEPS[step])} />
 
-      <ol className="mb-6 flex items-center gap-1.5" aria-label="Booking steps">
+      <ol className="mb-6 flex items-center gap-1.5" aria-label={t('bookingSteps')}>
         {STEPS.map((key, i) => (
           <li key={key} className="flex flex-1 items-center gap-1.5 last:flex-none">
             <button
@@ -199,6 +202,9 @@ export function Book() {
               <label>
                 <span className="label">{t('gender')}</span>
                 <select className="field" value={p.gender} onChange={(e) => patch(i, { gender: e.target.value as Person['gender'] })}>
+                  <option value="" disabled>
+                    {t('choose')}
+                  </option>
                   <option value="F">{t('female')}</option>
                   <option value="M">{t('male')}</option>
                   <option value="O">{t('other')}</option>

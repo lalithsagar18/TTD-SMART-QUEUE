@@ -211,7 +211,7 @@ function Chat({
         </button>
       </header>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+      <div className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite" tabIndex={0}>
         {messages.length === 0 && (
           <div>
             <p className="mb-2 text-sm text-muted">{t('trySaying')}</p>

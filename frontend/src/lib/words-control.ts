@@ -131,6 +131,7 @@ export const CONTROL = {
   a_cancelled: ['Cancelled a booking', 'బుకింగ్ రద్దు చేశారు', 'बुकिंग रद्द की'],
 
   c_match: ['{n} bookings match.', '{n} బుకింగ్‌లు సరిపోలాయి.', '{n} बुकिंग मिलीं।'],
+  c_showMore: ['Show more', 'మరిన్ని చూపించు', 'और दिखाएँ'],
   c_sample: ['Sample records are made up.', 'నమూనా రికార్డులు కల్పితం.', 'नमूना रिकॉर्ड काल्पनिक हैं।'],
   c_csv: ['Download CSV', 'CSV డౌన్‌లోడ్', 'CSV डाउनलोड करें'],
   c_downloaded: ['Downloaded {n} rows.', '{n} వరుసలు డౌన్‌లోడ్ అయ్యాయి.', '{n} पंक्तियाँ डाउनलोड हुईं।'],

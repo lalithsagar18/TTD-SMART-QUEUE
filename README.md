@@ -22,13 +22,13 @@ A concept build for Tirumala Tirupati Devasthanams. It is **not** an official TT
 
 | Who | What they get |
 | --- | --- |
-| **Pilgrim** | Sign in by mobile OTP, book for up to 6 people, a signed QR pass, live queue and compartments, temple map, family tracking with a no-login check-in link, visit planner, SOS, feedback, a helper they can talk to |
+| **Pilgrim** | Sign in by mobile OTP, see the places left, book for up to 6 people, a signed QR pass, live queue and compartments, temple map, family tracking with a no-login check-in link, visit planner, SOS, feedback, a helper they can talk to |
 | **Gate staff** | Scan by camera or type the code, admit once, keep checking with no network and report afterwards |
-| **Control room** | Command centre, forecast, digital twin, alerts, booking search, team, reports, announcements in three languages, settings and an audit log. Orders by voice, confirmed before they act |
+| **Control room** | Command centre, forecast, digital twin, alerts, booking search, team, reports, ready-made announcements in three languages, settings and an audit log. Orders by voice, confirmed before they act |
 
 What makes it different:
 
-- **The gate works offline.** A gate phone holds the public half of the signing key, so it tells a real pass from a forged one with no network, refuses a second use, and reports to the server later.
+- **The gate works offline.** A gate phone holds the public half of the signing key, so it tells a real pass from a forged one with no network, refuses a second use at that gate, and reports to the server later. If two gates with no network both let one pass in, the control room is alerted when they report.
 - **The pass works offline too.** The app installs on the phone and opens without a network, with the pilgrim's passes.
 - **Voice and three languages**, for booking and for the control room. Claude answers what the built-in rules cannot (optional, off without a key).
 
@@ -69,11 +69,11 @@ flowchart LR
 ## Sign-in and security
 
 - Staff and control room passwords are stored with scrypt. Sessions are random tokens, stored only as hashes, ending after 7 days (pilgrims) or 12 hours (workers).
-- OTP codes are stored as keyed hashes, last 5 minutes and allow 5 tries. Sending and guessing are limited per caller, per number and per account.
+- OTP codes are stored as keyed hashes, last 5 minutes and allow 5 tries. Sending and guessing are limited per caller and per number, with a daily cap on the codes one number is sent, and staff sign-in is limited per account.
 - Pass QR codes are signed with ECDSA P-256. The private key never leaves the server.
 - Requests are size-limited and checked, pages carry a Content Security Policy, the interactive API pages are off unless asked for, and control room changes go into an audit log.
 - **Demo mode** (the live demo) lets anyone sign in as any role. It hides other visitors' names, codes and messages from you and deletes guest accounts after 48 hours. Still, enter only made-up data.
-- On the phone: a pilgrim's unused passes are stored for offline use and removed on sign-out. A gate phone stores the public key and the codes already used or cancelled, no names.
+- On the phone: a pilgrim's unused passes are stored for offline use and removed on sign-out. A gate phone stores the public key and the codes already used or cancelled, no names. A pilgrim's or gate phone's sign-in is kept until sign-out, so the installed app can be closed and reopened; a browser tab forgets it when closed, unless there is no network. The control room's is never kept.
 - The AI helper is sent the question, queue figures, announcements and the asker's own slot time. No names, mobile numbers or pass codes.
 
 ## API
@@ -84,7 +84,7 @@ Errors look like `{"detail": {"code": "...", "message": "..."}}`. Signed-in call
 | --- | --- |
 | Anyone | `GET /api/health`, `GET /api/state` (public data only without a token), `WS /api/live`, `GET` and `POST /api/checkin/{key}` (family link) |
 | Sign-in | `POST /api/auth/otp`, `/auth/verify`, `/auth/staff`, `/auth/demo` (demo mode only), `/auth/signout` |
-| Pilgrim | `POST /api/bookings`, `/bookings/{id}/cancel`, `/family`, `/family/{id}/zone`, `/family/{id}/missing`, `/sos`, `/feedback`; `DELETE /api/family/{id}` |
+| Pilgrim | `GET /api/slots`; `POST /api/bookings`, `/bookings/{id}/cancel`, `/family`, `/family/{id}/zone`, `/family/{id}/missing`, `/sos`, `/feedback`; `DELETE /api/family/{id}` |
 | Gate | `POST /api/gate/verify`, `GET /api/gate/key` |
 | Control room | `PATCH /api/admin/settings`, `/admin/alerts/{id}`, `/admin/team/{id}`; `POST /api/admin/alerts`, `/admin/announcements`, `/admin/settings/reset`, `/admin/reset` (demo); `GET /api/admin/bookings` |
 | Signed in | `POST /api/helper` |

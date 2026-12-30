@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 /** Original line art for the app: namam mark, hills, gopuram, vimanam, bell, lamps, conch. */
 import { useMemo, useState } from 'react';
 import { ringBell } from '../lib/audio';
+import { useT } from '../lib/i18n';
 
 export function Namam({ className = 'h-9 w-9' }: { className?: string }) {
   return (
@@ -120,6 +121,7 @@ export function Gopuram({ className, style }: { className?: string; style?: CSSP
 
 export function Bell({ className }: { className?: string }) {
   const [swing, setSwing] = useState(0);
+  const { t } = useT();
   return (
     <button
       type="button"
@@ -128,8 +130,8 @@ export function Bell({ className }: { className?: string }) {
         setSwing((n) => n + 1);
         ringBell();
       }}
-      aria-label="Ring the temple bell"
-      title="Ring the bell"
+      aria-label={t('ringBell')}
+      title={t('ringBell')}
     >
       <svg key={swing} viewBox="0 0 80 130" className={`h-full w-full ${swing ? 'swing' : ''}`} aria-hidden="true">
         <defs>

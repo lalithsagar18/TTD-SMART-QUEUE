@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from . import clock, rules
@@ -69,13 +69,30 @@ def viewer_for(db: Session, config: Config, account: Account | None, device: str
 
 
 def shown_status(booking: Booking, today: dt.date) -> str:
-    """A pass from a past day is finished: completed if it was used, expired if not."""
-    if booking.date < today:
-        if booking.status == "checkedIn":
-            return "completed"
-        if booking.status == "booked":
-            return "expired"
+    """A pass from a past day is finished if it was used. One never used has expired as soon as the gate
+    stops letting its time in, so a missed pass is not shown as still to come."""
+    if booking.status == "checkedIn" and booking.date < today:
+        return "completed"
+    if booking.status == "booked" and rules.admission_window(booking.date, booking.hour)[1] <= clock.now_ist():
+        return "expired"
     return booking.status
+
+
+def shown_as(status: str):
+    """The bookings that `shown_status` would call `status`, as a database condition."""
+    today = clock.today()
+    # the last start time whose gate has already closed
+    gone = clock.now_ist() - (dt.timedelta(hours=rules.SLOT_LENGTH_HOURS) + rules.GATE_LATE)
+    missed = or_(Booking.date < gone.date(), and_(Booking.date == gone.date(), Booking.hour <= gone.hour))
+    if status == "booked":
+        return and_(Booking.status == "booked", ~missed)
+    if status == "expired":
+        return and_(Booking.status == "booked", missed)
+    if status == "checkedIn":
+        return and_(Booking.status == "checkedIn", Booking.date >= today)
+    if status == "completed":
+        return or_(Booking.status == "completed", and_(Booking.status == "checkedIn", Booking.date < today))
+    return Booking.status == status
 
 
 def user_json(account: Account) -> dict:

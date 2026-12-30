@@ -54,7 +54,7 @@ export function Forecast() {
           </p>
           <h3 className="mt-4 text-sm font-semibold text-muted">{t('c_expectedMin')}</h3>
           {table ? (
-            <div className="max-h-72 overflow-y-auto">
+            <div className="max-h-72 overflow-y-auto" tabIndex={0} role="region" aria-label={t('c_expectedMin')}>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-line text-left text-muted">

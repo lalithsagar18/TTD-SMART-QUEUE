@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+import datetime as dt
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -10,8 +12,8 @@ from .. import clock, rules
 from ..config import Config
 from ..deps import device_of, get_config, get_db, notify, require
 from ..errors import ApiError
-from ..models import Account, Alert, Booking, FamilyMember, Feedback
-from ..schemas import BookingIn, FeedbackIn, JourneyIn, MemberIn, MemberZoneIn, MissingIn, SosIn
+from ..models import Account, Alert, Booking, FamilyMember, Feedback, QueueSettings, SlotUsage
+from ..schemas import BookingIn, Darshan, FeedbackIn, JourneyIn, MemberIn, MemberZoneIn, MissingIn, SosIn
 from ..state import booking_json, viewer_for
 from .admin import audit
 
@@ -40,6 +42,20 @@ def _own_member(db: Session, member_id: str, account: Account) -> FamilyMember:
 
 def _changed(tasks: BackgroundTasks, request: Request, account: Account | None = None, everyone: bool = False) -> None:
     notify(request, tasks, everyone=everyone, roles=("admin", "staff"), account_id=account.id if account else None)
+
+
+@router.get("/slots")
+def places_left(
+    date: dt.date,
+    kind: Darshan = Query(alias="type"),
+    account: Account = Depends(pilgrim),
+    db: Session = Depends(get_db),
+):
+    """Places still open in each two-hour time of one day, so a full time is not offered."""
+    capacity = rules.slot_capacity(db.get(QueueSettings, 1), kind)
+    booked = select(SlotUsage.hour, SlotUsage.booked).where(SlotUsage.date == date, SlotUsage.type == kind)
+    taken = dict(db.execute(booked).all())
+    return {"left": {hour: max(0, capacity - taken.get(hour, 0)) for hour in rules.SLOT_HOURS}}
 
 
 @router.post("/bookings", status_code=201)

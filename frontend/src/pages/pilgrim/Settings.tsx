@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Download } from 'lucide-react';
 import { Diya } from '../../components/Art';
-import { LANGS, PageHead, Segmented, Toggle, report } from '../../components/ui';
+import { LANGS, PageHead, Segmented, Toggle, radioKeys, report } from '../../components/ui';
 import { addFeedback } from '../../lib/actions';
 import { chime } from '../../lib/audio';
 import { useT, type Key } from '../../lib/i18n';
@@ -83,10 +83,10 @@ export function Settings() {
         ) : (
           <form onSubmit={send} className="panel space-y-4 p-5">
             <p className="text-center text-sm text-muted">{t('tapLamp')}</p>
-            <div className="!mt-1 flex justify-center gap-1 sm:gap-2" role="radiogroup" aria-label={t('fbTitle')}>
+            <div className="!mt-1 flex justify-center gap-0.5 sm:gap-2" role="radiogroup" aria-label={t('fbTitle')} onKeyDown={radioKeys}>
               {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} of 5`} onClick={() => setRating(n)} className="rounded-xl p-1 hover:bg-raised sm:p-1.5">
-                  <Diya className={`h-10 w-11 sm:h-12 sm:w-14 ${n <= rating ? '' : 'text-muted opacity-70 grayscale'}`} lit={n <= rating} />
+                <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={t('c_ratingOf', { n })} onClick={() => setRating(n)} className="rounded-xl p-0.5 hover:bg-raised sm:p-1.5">
+                  <Diya className={`h-10 w-10 sm:h-12 sm:w-14 ${n <= rating ? '' : 'text-muted opacity-70 grayscale'}`} lit={n <= rating} />
                 </button>
               ))}
             </div>

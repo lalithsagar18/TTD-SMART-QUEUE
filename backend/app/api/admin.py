@@ -13,7 +13,7 @@ from ..messages import PRESETS
 from ..models import Account, Alert, Announcement, AuditEntry, Booking, BookingPerson, QueueSettings, StaffDuty
 from ..schemas import AlertIn, AlertPatch, AnnouncementIn, SettingsPatch, TeamPatch
 from ..seed import DEFAULT_SHARES, NORMAL_SETTINGS, reset_demo
-from ..state import booking_json, viewer_for
+from ..state import booking_json, shown_as, viewer_for
 
 router = APIRouter(prefix="/api/admin", tags=["control room"])
 admin = require("admin")
@@ -118,6 +118,9 @@ def change_alert(
     if body.status:
         alert.status = body.status
     if "assignee" in body.model_fields_set:
+        # only someone on the team, so no other words can be put on the screen this way
+        if body.assignee and not db.scalar(select(StaffDuty.id).where(StaffDuty.name == body.assignee)):
+            raise ApiError(400, "invalid", "Send someone from the team.")
         alert.assignee = body.assignee or None
     detail = f"{alert.title}: {alert.status}" + (f", {alert.assignee}" if alert.assignee else "")
     # the title may hold a visitor's words or name, so the log keeps to that visitor too
@@ -173,7 +176,7 @@ def move_staff(
 def find_bookings(
     request: Request,
     q: str = Query("", max_length=60),
-    status: str = Query("", pattern="^(|booked|checkedIn|completed|cancelled)$"),
+    status: str = Query("", pattern="^(|booked|checkedIn|completed|cancelled|expired)$"),
     offset: int = Query(0, ge=0, le=100_000),
     account: Account = Depends(admin),
     db: Session = Depends(get_db),
@@ -183,7 +186,7 @@ def find_bookings(
     viewer = viewer_for(db, config, account, device_of(request))
     query = select(Booking)
     if status:
-        query = query.where(Booking.status == status)
+        query = query.where(shown_as(status))
     term = q.strip()
     if term:
         names = select(BookingPerson.booking_id).where(BookingPerson.name.icontains(term, autoescape=True))

@@ -103,9 +103,13 @@ class SosIn(Body):
     zone: Zone
 
 
+# the choices on the feedback screen: free text here would reach every control room, the demo's included
+FeedbackTag = Literal["Short wait", "Kind volunteers", "Clean compartments", "Drinking water", "Toilets", "Crowding"]
+
+
 class FeedbackIn(Body):
     rating: int = Field(ge=1, le=5)
-    tags: list[Annotated[str, StringConstraints(max_length=40)]] = Field(default_factory=list, max_length=8)
+    tags: list[FeedbackTag] = Field(default_factory=list, max_length=8)
     comment: str = Field("", max_length=500)
 
 
