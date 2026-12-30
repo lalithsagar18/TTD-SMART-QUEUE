@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import { Bell, Gopuram, Hills, Namam } from '../components/Art';
+import { GoogleButton } from '../components/GoogleButton';
 import { LangSelect, Segmented, ThemeButton } from '../components/ui';
-import { demoSignIn, prepare, requestOtp, staffSignIn, verifyOtp, type Auth } from '../lib/actions';
+import { demoSignIn, googleSignIn, prepare, requestOtp, staffSignIn, verifyOtp, type Auth } from '../lib/actions';
 import { chime, ringBell } from '../lib/audio';
 import { errorText, useT } from '../lib/i18n';
 import { useInstall } from '../lib/offline';
@@ -15,7 +16,7 @@ const HOME: Record<Role, string> = { pilgrim: '/pilgrim', staff: '/staff', admin
 
 export function Login() {
   const { t, lang, duration } = useT();
-  const { demoMode, demoStaff, demoAdmin } = useMeta();
+  const { demoMode, demoStaff, demoAdmin, googleClientId, ready } = useMeta();
   const navigate = useNavigate();
   const session = useSession();
   const settings = useDB((d) => d.settings);
@@ -33,6 +34,8 @@ export function Login() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
+  // a refusal from Google is said by its button, not under the mobile number
+  const [viaGoogle, setViaGoogle] = useState(false);
 
   if (session && !opening) return <Navigate to={HOME[session.role]} replace />;
   const waiting = busy || opening;
@@ -70,6 +73,7 @@ export function Login() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (waiting) return;
+    setViaGoogle(false);
     setError('');
     if (!/^\d{10}$/.test(mobile)) return setError(t('badMobile'));
     if (!sent) return void run(async () => setSent(await requestOtp(mobile)));
@@ -80,6 +84,12 @@ export function Login() {
       if ('needsName' in reply) setNeedsName(true);
       else await enter(reply);
     });
+  };
+
+  const continueWithGoogle = (credential: string) => {
+    if (waiting) return;
+    setViaGoogle(true);
+    void run(async () => enter(await googleSignIn(credential)));
   };
 
   const signInWithPassword = (e: FormEvent) => {
@@ -99,10 +109,10 @@ export function Login() {
       <Hills />
       <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-3 sm:px-8 sm:py-4">
         <header className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <Link to="/" className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Namam />
             <span className="min-w-0 font-display text-base leading-tight sm:text-xl">{t('appName')}</span>
-          </div>
+          </Link>
           <div className="flex gap-2">
             {install && (
               <button type="button" className="btn-quiet !hidden !min-h-[2.5rem] !px-3 sm:!inline-flex" onClick={install} title={t('install')} aria-label={t('install')}>
@@ -141,7 +151,21 @@ export function Login() {
             />
 
             {role === 'pilgrim' ? (
-              <form onSubmit={submit} className="mt-4 space-y-3 sm:mt-5 sm:space-y-4" noValidate>
+              <>
+              <div className="mt-4 sm:mt-5">
+                {ready ? <GoogleButton clientId={googleClientId} onCredential={continueWithGoogle} /> : <div className="min-h-[2.75rem]" />}
+                {viaGoogle && problem}
+                <p className="mt-2 text-center text-xs text-muted">
+                  {t('googlePrivacy')}
+                  {demoMode && ` ${t('demoTwoDays')}`}
+                </p>
+                <p className="mt-3 flex items-center gap-3 text-sm text-muted">
+                  <span className="h-px flex-1 bg-line" />
+                  {t('googleOr')}
+                  <span className="h-px flex-1 bg-line" />
+                </p>
+              </div>
+              <form onSubmit={submit} className="mt-3 space-y-3 sm:space-y-4" noValidate>
                 <div>
                   <label htmlFor="mobile" className="label">
                     {t('mobile')}
@@ -199,7 +223,7 @@ export function Login() {
                   </div>
                 )}
 
-                {problem}
+                {!viaGoogle && problem}
                 <button type="submit" className="btn-gold w-full text-base" disabled={waiting}>
                   {sent ? t('openDoors') : t('sendOtp')}
                 </button>
@@ -209,6 +233,9 @@ export function Login() {
                   </button>
                 )}
               </form>
+              </>
+            ) : !ready ? (
+              <p className="mt-5 text-center text-muted">{t('opening')}</p>
             ) : demoMode ? (
               <div className="mt-5 space-y-4">
                 <dl className="rounded-xl border border-line px-4 py-3 text-sm">
@@ -251,7 +278,7 @@ export function Login() {
               <span className="absolute inset-0 rounded-full bg-tulasi" style={{ animation: 'ring-out 1.8s infinite' }} />
               <span className="relative h-2.5 w-2.5 rounded-full bg-tulasi" />
             </span>
-            {t('waitNow')}: <strong>{duration(waitNow('ssd', now, settings))}</strong>
+            {t('waitNow')}: <strong>{ready ? duration(waitNow('ssd', now, settings)) : '…'}</strong>
           </p>
           {install && (
             // the header has no room for this on a phone

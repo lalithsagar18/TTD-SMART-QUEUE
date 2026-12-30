@@ -4,6 +4,7 @@ import { Map as MapIcon, Megaphone, Play, RotateCcw, Route, Ticket, Timer, Users
 import { Diya } from '../../components/Art';
 import { Journey } from '../../components/Journey';
 import { report, toast } from '../../components/ui';
+import { WeatherLine } from '../../components/Weather';
 import { demoJourney } from '../../lib/actions';
 import { nextBooking } from '../../lib/assistant';
 import { chime, ringBell, speak } from '../../lib/audio';
@@ -56,6 +57,7 @@ export function Home() {
       <section>
         <p className="text-lg text-muted">{t('greeting', { name: me.name })}</p>
         <h1 className="title mt-1">{t('journeyTitle')}</h1>
+        <WeatherLine className="mt-2" />
 
         {booking && j ? (
           <div className="mt-5 grid gap-6 lg:grid-cols-[1.6fr_1fr]">

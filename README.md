@@ -6,7 +6,7 @@
 
 A concept build for Tirumala Tirupati Devasthanams. It is **not** an official TTD service, and its queue figures are made up or estimated.
 
-![Sign-in](docs/screenshots/sign-in.jpg)
+![The front page: a 3D model of the hill-top with live waiting times and weather](docs/screenshots/landing.jpg)
 
 <table>
 <tr>
@@ -17,17 +17,20 @@ A concept build for Tirumala Tirupati Devasthanams. It is **not** an official TT
 </table>
 
 <img src="docs/screenshots/control-room.jpg" width="49%" alt="The control room"> <img src="docs/screenshots/digital-twin.jpg" width="49%" alt="The digital twin">
+<img src="docs/screenshots/sign-in.jpg" width="49%" alt="Sign-in with Google or a mobile number">
 
 ## What it does
 
 | Who | What they get |
 | --- | --- |
-| **Pilgrim** | Sign in by mobile OTP, see the places left, book for up to 6 people, a signed QR pass, live queue and compartments, temple map, family tracking with a no-login check-in link, visit planner, SOS, feedback, a helper they can talk to |
+| **Anyone** | A front page with the 3D hill-top, the wait for each darshan and Tirumala's weather, without signing in |
+| **Pilgrim** | Sign in with Google or a mobile OTP, see the places left and the calmest hour, book for up to 6 people, a signed QR pass, live queue and compartments, temple map in 2D or 3D with the nearest food, medical help and laddu counter, notifications, family tracking with a no-login check-in link, visit planner, SOS, feedback, a helper they can talk to |
 | **Gate staff** | Scan by camera or type the code, admit once, keep checking with no network and report afterwards |
-| **Control room** | Command centre, forecast, digital twin, alerts, booking search, team, reports, ready-made announcements in three languages, settings and an audit log. Orders by voice, confirmed before they act |
+| **Control room** | Command centre with last-hour trends, a card for each queue and a suggestion that applies in one tap, the next hours and days forecast, a 3D digital twin that follows the what-if sliders, alerts, booking search, team, reports, ready-made announcements in three languages, settings and an audit log. Orders by voice, confirmed before they act |
 
 What makes it different:
 
+- **A digital twin you can turn.** The hill-top is a 3D model drawn in SVG, with no 3D library: queues move, busy places glow, and a slider runs the model 12 hours ahead.
 - **The gate works offline.** A gate phone holds the public half of the signing key, so it tells a real pass from a forged one with no network, refuses a second use at that gate, and reports to the server later. If two gates with no network both let one pass in, the control room is alerted when they report.
 - **The pass works offline too.** The app installs on the phone and opens without a network, with the pilgrim's passes.
 - **Voice and three languages**, for booking and for the control room. Claude answers what the built-in rules cannot (optional, off without a key).
@@ -55,11 +58,16 @@ flowchart LR
   db[("PostgreSQL<br/>or SQLite")]
   claude["Claude<br/>(optional helper)"]
   sms["Twilio SMS<br/>(optional)"]
+  google["Google sign-in<br/>(optional)"]
+  weather["Open-Meteo<br/>weather"]
   phone -- "HTTPS /api (poll with ETag)" --> api
   api -. "WebSocket: something changed" .-> phone
   api --> db
   api -.-> claude
   api -.-> sms
+  phone -. "Continue with Google" .-> google
+  api -. "public keys" .-> google
+  api -.-> weather
 ```
 
 - `frontend/`: React 18, TypeScript, Vite, Tailwind. The screens never decide anything that matters.
@@ -69,6 +77,7 @@ flowchart LR
 ## Sign-in and security
 
 - Staff and control room passwords are stored with scrypt. Sessions are random tokens, stored only as hashes, ending after 7 days (pilgrims) or 12 hours (workers).
+- Continue with Google is for pilgrims. The server accepts only a token Google signed for this site (signature, audience, issuer and expiry are checked), and each token once. It keeps the name and email address, not the photo, and needs no client secret.
 - OTP codes are stored as keyed hashes, last 5 minutes and allow 5 tries. Sending and guessing are limited per caller and per number, with daily caps on the codes sent to one number, and staff sign-in is limited per account.
 - Pass QR codes are signed with ECDSA P-256. The private key never leaves the server.
 - Requests are size-limited and checked, pages carry a Content Security Policy, the interactive API pages are off unless asked for, and control room changes go into an audit log.
@@ -82,8 +91,8 @@ Errors look like `{"detail": {"code": "...", "message": "..."}}`. Signed-in call
 
 | Who | Calls |
 | --- | --- |
-| Anyone | `GET /api/health`, `GET /api/state` (public data only without a token), `WS /api/live`, `GET` and `POST /api/checkin/{key}` (family link) |
-| Sign-in | `POST /api/auth/otp`, `/auth/verify`, `/auth/staff`, `/auth/demo` (demo mode only), `/auth/signout` |
+| Anyone | `GET /api/health`, `GET /api/state` (public data only without a token), `WS /api/live`, `GET /api/weather`, `GET` and `POST /api/checkin/{key}` (family link) |
+| Sign-in | `POST /api/auth/google`, `/auth/otp`, `/auth/verify`, `/auth/staff`, `/auth/demo` (demo mode only), `/auth/signout` |
 | Pilgrim | `GET /api/slots`; `POST /api/bookings`, `/bookings/{id}/cancel`, `/family`, `/family/{id}/zone`, `/family/{id}/missing`, `/sos`, `/feedback`; `DELETE /api/family/{id}` |
 | Gate | `POST /api/gate/verify`, `GET /api/gate/key` |
 | Control room | `PATCH /api/admin/settings`, `/admin/alerts/{id}`, `/admin/team/{id}`; `POST /api/admin/alerts`, `/admin/announcements`, `/admin/settings/reset`, `/admin/reset` (demo); `GET /api/admin/bookings` |
@@ -136,8 +145,17 @@ Vercel keeps no disk, so the database is required. It may run several copies of 
 | `DEMO_MODE` | `true` for the demo. Remove it for anything real |
 | `SECRET_KEY` | 32 or more random characters, required outside demo mode |
 | `INITIAL_ADMIN_PASSWORD`, `INITIAL_STAFF_PASSWORD` | first passwords for CTRL-001 and SEVA-104 outside demo mode. More accounts: `python -m app.manage ID staff "Name"` |
+| `GOOGLE_CLIENT_ID` | turns on Continue with Google (below) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | send real OTP codes (India also needs DLT registration) |
 | `ANTHROPIC_API_KEY` | turns on the AI helper. `HELPER_MODEL` (default `claude-opus-5-6`, which needs 30-day data retention; `claude-haiku-5-5` costs far less), `HELPER_DAILY_LIMIT` (default 200), `HELPER_AI=false` to switch it off |
+
+## Turn on Google sign-in
+
+The button is there from the start and says it is not switched on until the site has a Google client ID. Creating one is free.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/overview), make a project and open Google Auth Platform. Under **Branding** give the app a name and a support email; under **Audience** choose External and publish the app, so that any Google account can sign in.
+2. Under **Clients**, create a client of type **Web application**. Add the site's address to **Authorized JavaScript origins** (for this demo `https://ttd-smart-queue-live.vercel.app`; to try it on your computer, `http://localhost` and `http://localhost:5173`). No redirect address is needed, and the secret is not used.
+3. In Vercel, add `GOOGLE_CLIENT_ID` with that client ID under Settings > Environment Variables, and redeploy. Locally, put it in `backend/.env`.
 
 ## What it is not yet
 

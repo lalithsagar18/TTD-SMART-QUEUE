@@ -1,21 +1,22 @@
-"""Sign-in: OTP for pilgrims, ID and password for staff and the control room."""
+"""Sign-in: Google or OTP for pilgrims, ID and password for staff and the control room."""
 
 from __future__ import annotations
 
 import hmac
 import secrets
+import unicodedata
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import clock, sms
+from .. import clock, google_auth, sms
 from ..config import Config
 from ..deps import bearer, client_ip, device_hash, get_config, get_db, start_session
 from ..errors import ApiError
 from ..models import Account, LoginSession, OtpCode
-from ..schemas import DemoLogin, OtpRequest, OtpVerify, StaffLogin
+from ..schemas import REORDERING, DemoLogin, GoogleLogin, OtpRequest, OtpVerify, StaffLogin
 from ..security import keyed_hash, token_hash, verify_password
 from ..seed import DEMO_ADMIN, DEMO_STAFF, demo_pilgrim, ensure_demo_pass, guest_pilgrim, refresh_demo
 from ..state import user_json
@@ -32,6 +33,7 @@ OTP_ATTEMPTS = 5
 OTP_PER_DAY = 10  # codes one caller can ask for one number in a day
 OTP_PER_DAY_ALL = 100  # codes all callers together can ask for one number in a day
 VERIFY_PER_CALLER = 300  # tries at a code by one caller in ten minutes; many phones can share an address
+GOOGLE_PER_CALLER = 60  # Google sign-ins one caller can try in ten minutes
 
 
 def _otp_hash(config: Config, mobile: str, code: str) -> str:
@@ -104,6 +106,64 @@ def verify_otp(body: OtpVerify, request: Request, db: Session = Depends(get_db),
     token = start_session(db, config, account, body.device)
     db.commit()
     return {"token": token, "user": user_json(account)}
+
+
+def _display_name(claims: dict) -> str:
+    """A name for the screens from Google's, without characters that disguise text."""
+    for raw in (claims.get("name"), claims.get("given_name"), claims["email"].split("@")[0]):
+        kept = (" " if c in REORDERING or unicodedata.category(c) in ("Cc", "Cs") else c for c in str(raw or ""))
+        name = " ".join("".join(kept).split())[:60]
+        if name:
+            return name
+    return "Pilgrim"
+
+
+@router.post("/google")
+def google_login(body: GoogleLogin, request: Request, db: Session = Depends(get_db), config: Config = Depends(get_config)):
+    """Continue with Google, for pilgrims. The first time makes their account."""
+    if not config.google_client_id:
+        raise ApiError(404, "google_off", "Google sign-in is not set up on this site.")
+    limiter = request.app.state.limiter
+    limiter.hit(db, f"google:{client_ip(request)}", GOOGLE_PER_CALLER, 600)
+    if config.demo_mode:
+        refresh_demo(db, config)  # also deletes demo accounts older than two days, as the sign-in page says
+    refused = ApiError(401, "google_refused", "Google sign-in did not go through. Try again.")
+    try:
+        claims = google_auth.claims_of(body.credential, config.google_client_id)
+    except google_auth.GoogleDown:
+        raise ApiError(503, "google_down", "Google could not be reached. Try again.")
+    except google_auth.NotGoogle:
+        raise refused
+    # each credential signs in once, so one caught on the way cannot be used again while it lasts
+    try:
+        limiter.hit(db, f"google-once:{token_hash(body.credential)}", 1, 3600)
+    except ApiError:
+        raise refused
+
+    sub, email = str(claims["sub"])[:64], str(claims["email"])[:254]
+    account = db.scalar(select(Account).where(Account.google_sub == sub))
+    if account is None:
+        account = Account(role="pilgrim", google_sub=sub, email=email, name=_display_name(claims))
+        db.add(account)
+        try:
+            db.flush()
+        except IntegrityError:  # the same person signed in twice at once
+            db.rollback()
+            account = db.scalar(select(Account).where(Account.google_sub == sub))
+            if account is None:
+                raise ApiError(409, "try_again", "That did not go through. Try again.")
+    else:
+        account.email = email
+    if not account.active or account.role != "pilgrim":
+        raise ApiError(403, "forbidden", "This account cannot sign in.")
+
+    token = start_session(db, config, account, body.device)
+    db.commit()
+    user = user_json(account)
+    picture = str(claims.get("picture", ""))
+    if picture.startswith("https://") and len(picture) <= 500:
+        user["picture"] = picture  # shown by the browser only, never kept here
+    return {"token": token, "user": user}
 
 
 @router.post("/staff")

@@ -10,6 +10,11 @@ export interface Session {
   id: string;
   /** a pilgrim's own number; never sent to anyone else */
   mobile?: string;
+  /** set for pilgrims who continued with Google; their address is sent to no one else */
+  google?: boolean;
+  email?: string;
+  /** Google's photo of them, kept in this browser only */
+  picture?: string;
   token: string;
 }
 

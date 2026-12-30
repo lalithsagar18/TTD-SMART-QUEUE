@@ -19,6 +19,7 @@ def new_id() -> str:
 
 class Account(Base):
     __tablename__ = "accounts"
+    __table_args__ = (Index("uq_accounts_google_sub", "google_sub", unique=True),)
 
     id: Mapped[str] = mapped_column(String(16), primary_key=True, default=new_id)
     role: Mapped[str] = mapped_column(String(10))  # pilgrim | staff | admin
@@ -26,6 +27,8 @@ class Account(Base):
     login_id: Mapped[str | None] = mapped_column(String(32), unique=True)  # staff, control room and demo guests
     name: Mapped[str] = mapped_column(String(60))
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    google_sub: Mapped[str | None] = mapped_column(String(64))  # Google's own id, for pilgrims who use it
+    email: Mapped[str | None] = mapped_column(String(254))  # from Google, and only ever sent to its owner
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
 

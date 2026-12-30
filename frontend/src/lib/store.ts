@@ -71,6 +71,8 @@ export interface Meta {
   ready: boolean;
   offline: boolean;
   demoMode: boolean;
+  /** set when the site offers "Continue with Google" */
+  googleClientId?: string;
   demoStaff?: { id: string; name: string };
   demoAdmin?: { id: string; name: string };
 }

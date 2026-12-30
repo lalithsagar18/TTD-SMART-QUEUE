@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { Namam } from '../components/Art';
 import { Companion, HelperButtons, SosDialog } from '../components/Companion';
+import { Notifications } from '../components/Notifications';
 import { LangSelect, ThemeButton, setSOS } from '../components/ui';
 import { signOut } from '../lib/actions';
 import { useT, type Key } from '../lib/i18n';
@@ -93,9 +94,10 @@ export function PilgrimShell() {
             </button>
             {/* on phones the voice button lives inside the helper */}
             <HelperButtons voiceClass="!hidden sm:!inline-flex" />
+            <Notifications />
             <LangSelect className="!px-2" />
             {/* the narrowest phones have no room; the look is also in Settings */}
-            <span className="hidden min-[360px]:inline-flex">
+            <span className="hidden min-[420px]:inline-flex">
               <ThemeButton />
             </span>
             <span className="hidden sm:inline-flex">

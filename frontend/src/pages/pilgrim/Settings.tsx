@@ -42,6 +42,15 @@ export function Settings() {
     <div className="grid items-start gap-8 lg:grid-cols-2">
       <section>
         <PageHead title={t('settings')} sub={me.mobile ? `${me.name}, +91 ${me.mobile}` : me.name} />
+        {me.google && (
+          <div className="-mt-3 mb-5 flex items-center gap-3 text-sm">
+            {me.picture && <img src={me.picture} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full border border-line" />}
+            <p className="min-w-0">
+              <span className="block font-semibold">{t('signedInGoogle')}</span>
+              <span className="block break-all text-muted">{me.email}</span>
+            </p>
+          </div>
+        )}
         <div className="panel space-y-5 p-5">
           <div>
             <p className="label">{t('language')}</p>

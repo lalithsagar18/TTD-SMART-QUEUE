@@ -61,6 +61,11 @@ class StaffLogin(Text):  # not stripped: spaces may be part of a password
     device: Device = ""
 
 
+class GoogleLogin(Body):
+    credential: str = Field(min_length=20, max_length=4096)  # a token Google signed, from its button
+    device: Device = ""
+
+
 class DemoLogin(Body):
     role: Literal["pilgrim", "staff", "admin"]
     device: Device = ""

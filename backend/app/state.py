@@ -104,6 +104,9 @@ def user_json(account: Account) -> dict:
     }
     if account.mobile:
         data["mobile"] = account.mobile  # only ever sent to its owner
+    if account.google_sub:
+        data["google"] = True
+        data["email"] = account.email  # only ever sent to its owner
     return data
 
 
@@ -249,6 +252,8 @@ def settings_json(db: Session) -> dict:
 
 def config_json(config: Config) -> dict:
     data = {"demoMode": config.demo_mode}
+    if config.google_client_id:
+        data["googleClientId"] = config.google_client_id
     if config.demo_mode:
         data["demoStaff"] = DEMO_STAFF
         data["demoAdmin"] = DEMO_ADMIN

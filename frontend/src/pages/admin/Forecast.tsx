@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CrowdCalendar } from '../../components/CrowdCalendar';
-import { PageHead, Segmented } from '../../components/ui';
-import { useT } from '../../lib/i18n';
+import { BAND_STYLE, PageHead, Segmented } from '../../components/ui';
+import { formatNumber, useT, type Key } from '../../lib/i18n';
+import { ahead, crowdLevel, suggestion } from '../../lib/outlook';
 import { TYPES, addDays, crowd, crowdBand, dateKey, parseKey, waitMinutes } from '../../lib/sim';
-import { useDB } from '../../lib/store';
+import { useDB, useNow } from '../../lib/store';
 import type { DarshanType } from '../../lib/types';
 
 const SHORT = { ssd: 'c_shortSsd', special: 'c_shortSpecial', divya: 'c_shortDivya', priority: 'c_shortPriority' } as const;
@@ -15,6 +16,81 @@ export const tooltip = {
   labelStyle: { color: 'rgb(var(--muted))' },
   itemStyle: { color: 'rgb(var(--ink))' },
 } as const;
+
+const HORIZONS: [number, Key][] = [
+  [0.5, 'h_in30'],
+  [1, 'h_in1'],
+  [3, 'h_in3'],
+  [6, 'h_in6'],
+  [24, 'h_tomorrow'],
+];
+
+const WIDE_ONLY: Key[] = ['h_filled', 'h_crowd', 'h_do'];
+
+/** The queue in half an hour, in one, three and six hours and tomorrow, with what to do about each. */
+function NextHours() {
+  const { t, duration } = useT();
+  const settings = useDB((d) => d.settings);
+  const now = useNow(10_000);
+  const start = ahead(now, 0, settings).inQueue;
+
+  return (
+    <section className="panel p-5">
+      <h2 className="font-display text-2xl">{t('h_next')}</h2>
+      <p className="text-sm text-muted">{t('h_note')}</p>
+      <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label={t('h_next')}>
+        {/* a phone shows when, how many and how long; the rest of each row is folded into those cells */}
+        <table className="w-full text-left sm:min-w-[40rem]">
+          <thead>
+            <tr className="border-b border-line text-sm text-muted">
+              {(['h_when', 'h_queue', 'h_filled', 'c_ssdWait', 'h_crowd', 'h_do'] as Key[]).map((key) => (
+                <th key={key} className={`py-2 pr-3 font-semibold ${WIDE_ONLY.includes(key) ? 'hidden sm:table-cell' : ''}`}>
+                  {t(key)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {HORIZONS.map(([hours, label]) => {
+              const next = ahead(now, hours, settings);
+              const level = crowdLevel(next.filled);
+              const change = next.inQueue - start;
+              const tip = level === 'calm' ? null : suggestion(settings, next.at);
+              const percent = Math.round(next.filled * 100);
+              const todo = tip ? t(tip.key, tip.vars) : t(level === 'calm' ? 'q_steady' : 'h_watch');
+              return (
+                <tr key={label} className="border-b border-line/50">
+                  <th scope="row" className="py-2.5 pr-3 font-semibold">
+                    {t(label)}
+                    {level !== 'calm' && <span className="mt-1 block text-sm font-normal text-muted sm:hidden">{todo}</span>}
+                  </th>
+                  <td className="pr-3 tabular-nums">
+                    <span className="font-display text-xl">{formatNumber(next.inQueue)}</span>
+                    <span className={`block text-sm sm:ml-2 sm:inline ${change > 0 ? 'text-kumkum' : 'text-tulasi'}`}>{`${change < 0 ? '−' : '+'}${formatNumber(Math.abs(change))}`}</span>
+                  </td>
+                  <td className="hidden pr-3 sm:table-cell">
+                    <span className="flex items-center gap-2">
+                      <span className="h-2 w-20 overflow-hidden rounded-full bg-raised" aria-hidden="true">
+                        <span className={`block h-full rounded-full ${BAND_STYLE[level].dot}`} style={{ width: `${Math.min(100, percent)}%` }} />
+                      </span>
+                      <span className="text-sm tabular-nums">{percent}%</span>
+                    </span>
+                  </td>
+                  <td className="tabular-nums sm:pr-3">
+                    {duration(next.wait)}
+                    <span className={`block text-sm font-semibold sm:hidden ${BAND_STYLE[level].text}`}>{t(level)}</span>
+                  </td>
+                  <td className={`hidden pr-3 font-semibold sm:table-cell ${BAND_STYLE[level].text}`}>{t(level)}</td>
+                  <td className="hidden text-sm sm:table-cell">{todo}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 
 export function Forecast() {
   const { t, day, hour, duration } = useT();
@@ -34,6 +110,7 @@ export function Forecast() {
   return (
     <div className="space-y-6">
       <PageHead title={t('c_forecastTitle')} sub={t('c_forecastSub')} />
+      <NextHours />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[26rem_1fr]">
         <section className="panel min-w-0 p-4">
           <CrowdCalendar value={date} onChange={setDate} />

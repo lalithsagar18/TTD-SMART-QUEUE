@@ -34,6 +34,7 @@ export const verifyOtp = (mobile: string, code: string, name: string) =>
   api<Auth | { needsName: true }>('POST', '/auth/verify', { mobile, code, name, device: deviceKey() });
 export const staffSignIn = (loginId: string, password: string) =>
   api<Auth>('POST', '/auth/staff', { loginId, password, device: deviceKey() });
+export const googleSignIn = (credential: string) => api<Auth>('POST', '/auth/google', { credential, device: deviceKey() });
 export const demoSignIn = (role: Role) => api<Auth>('POST', '/auth/demo', { role, device: deviceKey() });
 
 /** Loads what this sign-in can see first, so its first screen is not empty. Call the result to step in. */

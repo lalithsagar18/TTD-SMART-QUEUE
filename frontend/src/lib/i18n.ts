@@ -4,12 +4,18 @@ import { usePrefs } from './store';
 import type { Lang } from './types';
 import { parseKey } from './sim';
 import { CONTROL } from './words-control';
+import { FRONT } from './words-front';
+import { MORE } from './words-more';
+import { TWIN } from './words-twin';
 import { WORK } from './words-work';
 
 /** key: [English, Telugu, Hindi] */
 const S = {
   ...WORK,
   ...CONTROL,
+  ...FRONT,
+  ...TWIN,
+  ...MORE,
   appName: ['TTD Smart Queue', 'TTD స్మార్ట్ క్యూ', 'TTD स्मार्ट कतार'],
   tagline: ['Seven hills, one calm queue', 'ఏడు కొండలు, ఒకే ప్రశాంత క్యూ', 'सात पहाड़ियाँ, एक शांत कतार'],
   notOfficial: ['Concept demo. Not an official TTD service.', 'ఇది నమూనా డెమో మాత్రమే. TTD అధికారిక సేవ కాదు.', 'यह केवल डेमो है। टीटीडी की आधिकारिक सेवा नहीं।'],

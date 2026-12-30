@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BellRing } from 'lucide-react';
 import { Diya } from '../../components/Art';
 import { CalendarButton } from '../../components/CalendarButton';
@@ -6,7 +7,7 @@ import { BAND_STYLE, PageHead, toast } from '../../components/ui';
 import { nextBooking } from '../../lib/assistant';
 import { formatNumber, useT } from '../../lib/i18n';
 import { leaveTime } from '../../lib/reminders';
-import { COMPARTMENT_CAP, compartments, journey, liveStats } from '../../lib/sim';
+import { COMPARTMENT_CAP, TYPES, compartments, journey, liveStats, waitNow } from '../../lib/sim';
 import { useDB, useNow, useSession } from '../../lib/store';
 
 export function Queue() {
@@ -54,6 +55,24 @@ export function Queue() {
         )}
       </dl>
       {settings.demoCrowd && <p className="-mt-4 mb-5 text-sm text-muted">{t('crowdNote')}</p>}
+
+      {/* what joining each queue now would mean */}
+      <ul className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {TYPES.map((type) => {
+          const wait = waitNow(type, now, settings);
+          const share = (stats.inQueue * settings.shares[type]) / 100;
+          return (
+            <li key={type}>
+              <Link to={`/pilgrim/book?type=${type}`} className="panel flex h-full flex-col p-3 hover:border-gold">
+                <span className="text-sm font-semibold">{t(type)}</span>
+                <span className="mt-1 font-display text-2xl">{duration(wait)}</span>
+                <span className="text-sm text-muted">{t('q_join', { t: time(now + wait * 60_000) })}</span>
+                {settings.demoCrowd && <span className="mt-auto pt-2 text-xs text-muted">{t('q_waiting', { n: formatNumber(share) })}</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
 
       <div className="mb-3 flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs font-semibold text-muted">
         {(['calm', 'moderate', 'busy'] as const).map((b) => (

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.datastructures import MutableHeaders, QueryParams
 
 from . import assistant, clock
-from .api import admin, auth, checkin, helper, pilgrim, staff
+from .api import admin, auth, checkin, helper, pilgrim, staff, weather
 from .config import BACKEND_DIR, Config
 from .db import make_engine, setup_lock
 from .deps import device_of, get_db, signed_in
@@ -34,11 +34,14 @@ log = logging.getLogger("ttdsq")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 MAX_BODY = 64 * 1024
-# only Google Fonts comes from elsewhere; inline styles are how React positions things
+# only Google comes from elsewhere: its fonts, and its sign-in button with the pictures of those who use it.
+# Inline styles are how React positions things
 PAGE_POLICY = (
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; "
-    "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; "
+    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; "
+    "media-src 'self' blob:; connect-src 'self' https://accounts.google.com/gsi/; "
+    "frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 
 
@@ -61,7 +64,8 @@ class SafeHeaders:
                 headers = MutableHeaders(scope=message)
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["X-Frame-Options"] = "DENY"
-                headers["Referrer-Policy"] = "same-origin"
+                # Google's button checks which site it is on; other sites are told no more than our address
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
                 headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
                 if api:
                     headers["Cache-Control"] = "no-store"
@@ -126,7 +130,7 @@ def create_app(config: Config) -> FastAPI:
         message = f"{field}: {first['msg']}" if field else first["msg"]
         return JSONResponse({"detail": {"code": "invalid", "message": message}}, status_code=422)
 
-    for module in (auth, pilgrim, staff, admin, checkin, helper):
+    for module in (auth, pilgrim, staff, admin, checkin, helper, weather):
         app.include_router(module.router)
 
     @app.get("/api/health", tags=["health"])

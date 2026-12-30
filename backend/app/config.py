@@ -37,6 +37,7 @@ class Config:
     helper_model: str = "claude-opus-5-6"
     helper_daily_limit: int = 200  # answers a day, for everyone together
     api_docs: bool = False  # the interactive API pages at /api/docs
+    google_client_id: str = ""  # "Sign in with Google" for pilgrims. Off without it
 
 
 def _flag(name: str) -> bool:
@@ -105,4 +106,5 @@ def load_config() -> Config:
         helper_model=os.getenv("HELPER_MODEL", "").strip() or "claude-opus-5-6",
         helper_daily_limit=int(os.getenv("HELPER_DAILY_LIMIT", "").strip() or "200"),
         api_docs=_flag("API_DOCS"),
+        google_client_id=os.getenv("GOOGLE_CLIENT_ID", "").strip(),
     )

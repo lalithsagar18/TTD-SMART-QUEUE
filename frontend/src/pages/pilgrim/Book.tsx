@@ -10,7 +10,7 @@ import { createBooking } from '../../lib/actions';
 import { calmestHour } from '../../lib/assistant';
 import { chime, ringBell } from '../../lib/audio';
 import { errorText, useT, type Key } from '../../lib/i18n';
-import { DARSHAN, SLOT_HOURS, TYPES, addDays, dateKey, parseKey, waitNow } from '../../lib/sim';
+import { DARSHAN, SLOT_HOURS, TYPES, addDays, dateKey, parseKey, waitMinutes, waitNow } from '../../lib/sim';
 import { db, useDB, useSession } from '../../lib/store';
 import type { Booking, DarshanType, Person } from '../../lib/types';
 
@@ -62,6 +62,12 @@ export function Book() {
   // full for this many people
   const full = (h: number) => (left[h] ?? people.length) < people.length;
   const best = calmestHour(date, full);
+  // why that hour: its wait, against the busiest hour of the same day
+  const suggested = (h: number) => {
+    const mine = waitMinutes(type, date, h, settings);
+    const most = Math.max(...SLOT_HOURS.map((other) => waitMinutes(type, date, other, settings)));
+    return most - mine >= 15 ? t('b_why', { wait: duration(mine), saves: duration(most - mine) }) : t('b_whySame', { wait: duration(mine) });
+  };
 
   const go = (to: number) => {
     setError('');
@@ -176,11 +182,16 @@ export function Book() {
           <p className="mb-2 text-center font-semibold">{day(parseKey(date))}</p>
           <SunArc date={date} type={type} value={slot} onChange={setSlot} left={left} full={full} />
           {best !== undefined && (
-            <p className="mt-4 text-center">
-              <button type="button" className="chip border-tulasi hover:bg-tulasi/15" onClick={() => setSlot(best)}>
-                {t('calmest', { t: hour(best) })}
+            <div className="mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-tulasi bg-raised px-4 py-3">
+              <p className="min-w-0 flex-1">
+                <span className="block text-sm text-muted">{t('b_best')}</span>
+                <span className="block font-display text-3xl">{hour(best)}</span>
+                <span className="block text-sm">{suggested(best)}</span>
+              </p>
+              <button type="button" className="btn-gold" aria-pressed={slot === best} onClick={() => setSlot(best)}>
+                {t('b_choose', { t: hour(best) })}
               </button>
-            </p>
+            </div>
           )}
           {!SLOT_HOURS.some((h) => date !== dateKey(new Date()) || h > new Date().getHours()) && (
             <p className="mt-3 text-center text-kumkum">{t('stepDay')}</p>

@@ -6,7 +6,7 @@ import { useDB, useNow } from '../lib/store';
 import type { ZoneId } from '../lib/types';
 
 /** Walkways between places. Directions follow these, not straight lines. */
-const PATHS: [ZoneId, ZoneId][] = [
+export const PATHS: [ZoneId, ZoneId][] = [
   ['busstand', 'gate'],
   ['busstand', 'medical'],
   ['footpath', 'gate'],
@@ -27,7 +27,7 @@ const PATHS: [ZoneId, ZoneId][] = [
   ['temple', 'laddu'],
   ['laddu', 'annaprasadam'],
 ];
-const QUEUE: ZoneId[] = ['gate', 'security', 'complex', 'lines', 'mahadwaram', 'temple', 'laddu'];
+export const QUEUE: ZoneId[] = ['gate', 'security', 'complex', 'lines', 'mahadwaram', 'temple', 'laddu'];
 const dist = (a: ZoneId, b: ZoneId) => Math.hypot(ZONES[a].x - ZONES[b].x, ZONES[a].y - ZONES[b].y);
 
 /** Shortest walking route (Dijkstra over the walkways). */

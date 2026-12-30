@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Twin3D } from '../../components/Twin3D';
 import { PageHead, Toggle, report, toast } from '../../components/ui';
 import { updateSettings } from '../../lib/actions';
 import { formatNumber, useT } from '../../lib/i18n';
 import { TYPES, crowd, dateKey, liveStats, waitNow } from '../../lib/sim';
 import { useDB, useNow, usePrefs } from '../../lib/store';
-import type { Settings, Tunable } from '../../lib/types';
+import type { Settings, Tunable, ZoneId } from '../../lib/types';
 import { axis, tooltip } from './Forecast';
 
 /** Queue length for the next 12 hours: arrivals in, darshan out, hour by hour. */
@@ -44,6 +45,7 @@ export function Twin() {
   const now = useNow(10_000);
   // only what has been moved here; everything else follows the live queue
   const [edits, setEdits] = useState<Partial<Tunable>>({});
+  const [zone, setZone] = useState<ZoneId>('complex');
   const draft: Settings = { ...live, ...edits };
   const change = (patch: Partial<Tunable>) => setEdits((e) => ({ ...e, ...patch }));
   const whatIfColour = theme === 'night' ? '#C9861A' : '#B26F00';
@@ -63,8 +65,14 @@ export function Twin() {
   return (
     <div className="space-y-6">
       <PageHead title={t('c_twin')} sub={t('c_twinSub')} />
+      {/* the model first; on a wide screen the sliders sit beside it */}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[22rem_1fr]">
-        <section className="panel min-w-0 space-y-4 p-5">
+        <div className="panel min-w-0 p-3 sm:p-5 xl:col-start-2 xl:row-start-1">
+          {/* it follows the sliders, so a change can be seen on the hill before it is made */}
+          <Twin3D settings={draft} selected={zone} onPick={setZone} />
+        </div>
+
+        <section className="panel min-w-0 space-y-4 p-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
           <Slider label={t('c_gatesOpen')} value={draft.gatesOpen} min={1} max={6} unit={t('c_gatesUnit')} onChange={(gatesOpen) => change({ gatesOpen })} />
           <Slider label={t('c_capacityShort')} value={draft.throughput} min={2000} max={6000} step={100} unit={t('c_anHour')} onChange={(throughput) => change({ throughput })} />
           <Slider label={t('c_arriving')} value={draft.arrivals} min={1500} max={7000} step={100} unit={t('c_anHour')} onChange={(arrivals) => change({ arrivals })} />
@@ -98,7 +106,7 @@ export function Twin() {
           </div>
         </section>
 
-        <section className="min-w-0 space-y-6">
+        <section className="min-w-0 space-y-6 xl:col-start-2">
           <div className="panel p-5">
             <h2 className="font-display text-2xl">{t('c_next12')}</h2>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">

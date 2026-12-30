@@ -2,13 +2,16 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Megaphone, Sparkles, Volume2 } from 'lucide-react';
 import { LiveRiver, stressColour } from '../../components/LiveRiver';
+import { QueueCards } from '../../components/QueueCards';
+import { Spark } from '../../components/Spark';
 import { PageHead, Toggle, report, toast } from '../../components/ui';
 import { broadcast, setAlert, updateSettings } from '../../lib/actions';
 import { speak } from '../../lib/audio';
 import { LOCALE, PRESETS, alertText, announcementText, formatNumber, translate, useT, type Key } from '../../lib/i18n';
-import { COMPARTMENT_CAP, compartments, liveStats, stations, waitNow } from '../../lib/sim';
+import { suggestion } from '../../lib/outlook';
+import { COMPARTMENT_CAP, compartments, liveStats, stations } from '../../lib/sim';
 import { useDB, useNow } from '../../lib/store';
-import type { Alert, Lang, Settings, Tunable, ZoneId } from '../../lib/types';
+import type { Alert, Lang, ZoneId } from '../../lib/types';
 
 export const zoneName = (lang: Lang, z: ZoneId) => translate(lang, `z_${z}` as Key);
 
@@ -17,16 +20,6 @@ export const LEVEL: Record<Alert['level'], { key: Key; style: string }> = {
   warning: { key: 'c_warning', style: 'border-gold text-gold' },
   info: { key: 'c_note', style: 'border-peacock text-peacock' },
 };
-
-/** The one change that would shorten the wait the most right now. */
-function suggestion(s: Settings, now: number, lang: Lang) {
-  const base = waitNow('ssd', now, s);
-  const options: { title: string; patch: Partial<Tunable> }[] = [];
-  if (s.gatesOpen < 6) options.push({ title: translate(lang, 'c_openGateN', { n: s.gatesOpen + 1 }), patch: { gatesOpen: s.gatesOpen + 1 } });
-  if (s.arrivals > s.throughput * 0.85) options.push({ title: translate(lang, 'c_slowTokens'), patch: { arrivals: Math.round((s.arrivals * 0.88) / 100) * 100 } });
-  const scored = options.map((o) => ({ ...o, wait: waitNow('ssd', now, { ...s, ...o.patch }) })).sort((a, b) => a.wait - b.wait);
-  return scored[0] && base - scored[0].wait >= 5 ? { ...scored[0], base } : null;
-}
 
 export function Command() {
   const { t, lang, duration } = useT();
@@ -41,7 +34,10 @@ export function Command() {
   const stats = liveStats(now, settings);
   const stress = stations(now, settings).find((s) => s.zone === picked)!.stress;
   const comps = compartments(now, settings);
-  const tip = suggestion(settings, now, lang);
+  const found = suggestion(settings, now);
+  const tip = found && { ...found, title: t(found.key, found.vars) };
+  // the last six hours as the model had them; without the demo crowd there is no history to draw
+  const past = settings.demoCrowd ? [6, 5, 4, 3, 2, 1, 0].map((h) => liveStats(now - h * 3_600_000, settings)) : [];
   const open = alerts.filter((a) => a.status !== 'resolved');
   const here = open.filter((a) => a.zone === picked);
 
@@ -68,20 +64,34 @@ export function Command() {
       </PageHead>
 
       <dl className="grid grid-cols-2 border-y border-line lg:grid-cols-4">
-        {[
-          [t('c_inQueue'), formatNumber(stats.inQueue)],
-          // without the demo crowd these are counts from the gate, not estimates
-          [t(settings.demoCrowd ? 'c_doneToday' : 'c_admittedToday'), formatNumber(stats.darshanToday)],
-          [t(settings.demoCrowd ? 'c_perHour' : 'c_admittedHour'), formatNumber(stats.perHour)],
-          [t('c_ssdWait'), duration(stats.avgWait)],
-        ].map(([label, value]) => (
-          <div key={label} className="py-4 pr-4">
-            <dt className="text-sm text-muted">{label}</dt>
-            <dd className="font-display text-3xl tabular-nums sm:text-4xl">{value}</dd>
-          </div>
-        ))}
+        {(
+          [
+            [t('c_inQueue'), formatNumber(stats.inQueue), 'inQueue', formatNumber],
+            // without the demo crowd these are counts from the gate, not estimates
+            [t(settings.demoCrowd ? 'c_doneToday' : 'c_admittedToday'), formatNumber(stats.darshanToday), 'darshanToday', formatNumber],
+            [t(settings.demoCrowd ? 'c_perHour' : 'c_admittedHour'), formatNumber(stats.perHour), 'perHour', formatNumber],
+            [t('c_ssdWait'), duration(stats.avgWait), 'avgWait', duration],
+          ] as const
+        ).map(([label, value, field, write]) => {
+          const trend = past.map((p) => p[field]);
+          const change = trend.length ? trend[trend.length - 1] - trend[trend.length - 2] : 0;
+          return (
+            <div key={field} className="py-4 pr-4">
+              <dt className="text-sm text-muted">{label}</dt>
+              <dd className="whitespace-nowrap font-display text-2xl tabular-nums sm:text-3xl xl:text-4xl">{value}</dd>
+              {trend.length > 0 && (
+                <dd className="mt-1 flex flex-wrap items-center gap-x-3">
+                  <Spark values={trend} label={`${label}: ${t('s_trend')}`} />
+                  <span className="text-xs text-muted">{t('s_change', { n: change ? `${change < 0 ? '−' : '+'}${write(Math.abs(change))}` : '0' })}</span>
+                </dd>
+              )}
+            </div>
+          );
+        })}
       </dl>
       {settings.demoCrowd && <p className="!mt-2 text-sm text-muted">{t('c_crowdHint')}</p>}
+
+      <QueueCards settings={settings} now={now} />
 
       <section className="panel p-4">
         <h2 className="mb-1 font-display text-2xl">{t('c_flow')}</h2>

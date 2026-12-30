@@ -10,6 +10,7 @@ import { useT } from './lib/i18n';
 import { keptPasses, registerShell } from './lib/offline';
 import { useMeta, usePrefs, useSession } from './lib/store';
 import { refresh, startSync } from './lib/sync';
+import { Landing } from './pages/Landing';
 import { Login } from './pages/Login';
 import { CheckIn } from './pages/CheckIn';
 import { Home } from './pages/pilgrim/Home';
@@ -114,7 +115,8 @@ function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'night' ? '#120F36' : '#ECEEFB');
   }, [lang, theme, elder]);
 
-  if (!ready && !gatePhone) return <Waiting offline={offline} />;
+  // the front page and sign-in draw at once; anyone signed in, or holding a kept pass, waits for the server
+  if (!ready && !gatePhone && (offline || role || keptPasses().length)) return <Waiting offline={offline} />;
 
   return (
     <BrowserRouter>
@@ -122,6 +124,7 @@ function App() {
       <Recover>
       <Suspense fallback={<Opening />}>
       <Routes>
+        <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/f/:key" element={<CheckIn />} />
 
@@ -152,7 +155,7 @@ function App() {
           <Route path="settings" element={<AdminSettings />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
       </Recover>

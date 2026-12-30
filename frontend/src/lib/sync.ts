@@ -11,7 +11,7 @@ import type { DB, Session } from './types';
 
 export interface ServerState extends DB {
   serverTime: number;
-  config: Pick<Meta, 'demoMode' | 'demoStaff' | 'demoAdmin'>;
+  config: Pick<Meta, 'demoMode' | 'demoStaff' | 'demoAdmin' | 'googleClientId'>;
   me: Omit<Session, 'token'> | null;
 }
 
