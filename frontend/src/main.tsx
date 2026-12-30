@@ -112,7 +112,7 @@ function App() {
   if (!ready && !gatePhone) return <Waiting offline={offline} />;
 
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <BrowserRouter>
       <ScreenChange />
       <Recover>
       <Suspense fallback={<p className="p-8 text-muted">Opening the control room</p>}>
