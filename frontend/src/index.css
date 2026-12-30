@@ -187,3 +187,8 @@ html[data-elder='true'][data-theme='day'] {
   .print-area, .print-area * { visibility: visible; }
   .print-area { position: absolute; inset: 0; }
 }
+
+/* the page itself takes focus on a new screen; it needs no ring */
+main[tabindex='-1']:focus {
+  outline: none;
+}

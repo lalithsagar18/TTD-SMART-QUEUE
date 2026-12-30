@@ -36,6 +36,7 @@ class Config:
     helper_on: bool = False
     helper_model: str = "claude-opus-5-6"
     helper_daily_limit: int = 200  # answers a day, for everyone together
+    api_docs: bool = False  # the interactive API pages at /api/docs
 
 
 def _flag(name: str) -> bool:
@@ -103,4 +104,5 @@ def load_config() -> Config:
         helper_on=_helper_on(),
         helper_model=os.getenv("HELPER_MODEL", "").strip() or "claude-opus-5-6",
         helper_daily_limit=int(os.getenv("HELPER_DAILY_LIMIT", "").strip() or "200"),
+        api_docs=_flag("API_DOCS"),
     )

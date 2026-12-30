@@ -194,6 +194,10 @@ def sos(
     account: Account = Depends(pilgrim),
     db: Session = Depends(get_db),
 ):
+    try:  # a second tap, or a shaky thumb, must not raise the same call twice
+        request.app.state.limiter.hit(db, f"sos-same:{account.id}:{body.kind}:{body.zone}", 1, 30)
+    except ApiError:
+        return {"ok": True}  # the control room already has it
     request.app.state.limiter.hit(db, f"sos:{account.id}", 8, 600)
     # the name comes from the account, so nobody can raise an alert in another person's name
     db.add(

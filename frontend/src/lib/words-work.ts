@@ -4,6 +4,7 @@ export const WORK = {
   gate_point: ["Point the camera at the QR code on the pilgrim's golden pass.", 'భక్తుని బంగారు పాస్‌పై ఉన్న QR కోడ్ వైపు కెమెరా చూపండి.', 'श्रद्धालु के सुनहरे पास के QR कोड की ओर कैमरा रखें।'],
   gate_start: ['Start camera', 'కెమెరా ప్రారంభించు', 'कैमरा चालू करें'],
   gate_stop: ['Stop camera', 'కెమెరా ఆపు', 'कैमरा बंद करें'],
+  gate_light: ['Torch', 'టార్చ్', 'टॉर्च'],
   gate_noCamera: ['The camera could not be opened. Allow camera access, or type the code below.', 'కెమెరా తెరవలేకపోయాం. కెమెరా అనుమతి ఇవ్వండి, లేదా కింద కోడ్ టైప్ చేయండి.', 'कैमरा नहीं खुला। कैमरे की अनुमति दें, या नीचे कोड लिखें।'],
   gate_code: ['Pass code', 'పాస్ కోడ్', 'पास कोड'],
   gate_check: ['Check', 'తనిఖీ', 'जाँचें'],

@@ -36,7 +36,6 @@ export function CrowdCalendar({ value, onChange, days = BOOKING_DAYS }: { value:
               type="button"
               onClick={() => onChange(key)}
               aria-pressed={selected}
-              aria-label={`${d.toDateString()}, ${t(band)}${isHoliday(key) ? `, ${t('holiday')}` : ''}`}
               className={`relative flex min-h-[3.25rem] flex-col items-center justify-center overflow-hidden rounded-xl border transition ${
                 selected ? 'border-gold bg-goldfill text-ongold' : 'border-line hover:border-gold'
               }`}
@@ -47,6 +46,11 @@ export function CrowdCalendar({ value, onChange, days = BOOKING_DAYS }: { value:
               </span>
               <span className={`absolute inset-x-0 bottom-0 ${BAND_STYLE[band].dot}`} style={{ height: `${3 + load * 6}px` }} />
               {isHoliday(key) && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-kumkum" />}
+              {/* said after the date, so what is heard starts with what is seen */}
+              <span className="sr-only">
+                , {t(band)}
+                {isHoliday(key) ? `, ${t('holiday')}` : ''}
+              </span>
             </button>
           );
         })}

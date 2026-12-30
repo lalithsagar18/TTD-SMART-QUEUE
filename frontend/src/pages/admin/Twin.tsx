@@ -125,7 +125,7 @@ export function Twin() {
             </div>
           </div>
 
-          <div className="panel overflow-x-auto p-5">
+          <div className="panel overflow-x-auto p-5" tabIndex={0} role="region" aria-label="Wait right now">
             <table className="w-full min-w-[24rem]">
               <caption className="mb-2 text-left font-display text-2xl">Wait right now</caption>
               <thead>

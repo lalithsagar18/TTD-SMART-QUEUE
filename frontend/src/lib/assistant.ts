@@ -56,8 +56,12 @@ const PLACES: [RegExp, ZoneId][] = [
   [/temple|mahadwaram|ఆలయం|మహాద్వారం|मंदिर|महाद्वार/i, 'temple'],
 ];
 
+/** Words that mean someone needs the senior queue: age, or trouble walking. */
+const SENIOR =
+  /\b(senior|elderly|old age|wheel ?chair|disabled|handicap(ped)?|(can ?not|can'?t|unable to|hard to|difficult(y)?( to| in)?) ?walk(ing)?|(6[5-9]|[7-9]\d)[- ]?(years?|yrs?)([- ]old)?)\b|\bis (6[5-9]|[7-9]\d)\b(?! ?(km|rupees|rs\b|min))|వృద్ధ|దివ్యాంగ|వీల్‌చైర్|వికలాంగ|నడవలే|बुज़ुर्ग|वरिष्ठ|व्हीलचेयर|दिव्यांग|चल नहीं|चलने में/i;
+
 /** Common questions, answered in words; only what the app itself can stand behind. */
-const FAQ: [RegExp, Three, string?][] = [
+const FAQ: [{ test: (text: string) => boolean }, Three, string?][] = [
   [
     /\b(park|parking|car|vehicle)\b|పార్కింగ్|पार्किंग|गाड़ी/i,
     [
@@ -67,7 +71,7 @@ const FAQ: [RegExp, Three, string?][] = [
     ],
   ],
   [
-    /^(?!.*\b(book|reserve)\b).*(\b(senior|elderly|old age|wheel ?chair|disabled|handicap(ped)?)\b|వృద్ధ|వీల్‌చైర్|వికలాంగ|बुज़ुर्ग|वरिष्ठ|व्हीलचेयर|दिव्यांग)/i,
+    { test: (text: string) => SENIOR.test(text) && !/\b(book|reserve)\b/i.test(text) },
     [
       'Senior and differently abled pilgrims have their own queue: choose it when you book. Ask any volunteer for a wheelchair, and check who qualifies on the official TTD website.',
       'వృద్ధులు, దివ్యాంగులకు ప్రత్యేక క్యూ ఉంది: బుకింగ్‌లో దాన్ని ఎంచుకోండి. వీల్‌చైర్ కోసం ఏ సేవకుడినైనా అడగండి; అర్హత TTD అధికారిక వెబ్‌సైట్‌లో చూడండి.',
@@ -87,8 +91,9 @@ const FAQ: [RegExp, Three, string?][] = [
 
 function typeIn(text: string): DarshanType {
   if (/special|300|seeghra|ప్రత్యేక|विशेष/i.test(text)) return 'special';
+  // before the walking words: "cannot walk" means the senior queue, not the footpath
+  if (SENIOR.test(text)) return 'priority';
   if (/divya|on foot|walk|footpath|దివ్య|दिव्य|पैदल/i.test(text)) return 'divya';
-  if (/senior|elder|old age|wheelchair|disab|వృద్ధ|దివ్యాంగ|वरिष्ठ|बुज़ुर्ग|दिव्यांग/i.test(text)) return 'priority';
   return 'ssd';
 }
 

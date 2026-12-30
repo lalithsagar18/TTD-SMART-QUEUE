@@ -69,7 +69,8 @@ def test_missing_family_member_raises_one_alert_and_stays_private(client):
 
 def test_alert_floods_are_limited(client):
     devotee = pilgrim(client)
-    codes = [client.post("/api/sos", json={"kind": "Safety", "zone": "gate"}, headers=devotee).status_code for _ in range(10)]
+    zones = ["gate", "security", "complex", "lines", "mahadwaram", "temple", "laddu", "medical", "tonsure", "busstand"]
+    codes = [client.post("/api/sos", json={"kind": "Safety", "zone": zone}, headers=devotee).status_code for zone in zones]
     assert codes == [201] * 8 + [429] * 2
 
 

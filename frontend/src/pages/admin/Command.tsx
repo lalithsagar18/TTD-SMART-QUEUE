@@ -163,8 +163,9 @@ export function Command() {
                 aria-label={`Compartment ${c.id}: ${Math.round(c.fill * 100)}% full`}
                 className="relative flex aspect-square items-center justify-center overflow-hidden rounded-md bg-raised"
               >
-                <span className="absolute inset-0 bg-goldfill transition-opacity duration-1000" style={{ opacity: 0.08 + c.fill * 0.92 }} />
-                <span className={`relative text-xs font-bold ${c.fill > 0.55 ? 'text-ongold' : 'text-ink'}`}>{c.id}</span>
+                {/* the steps skip the middle shades, where neither light nor dark numbers can be read */}
+                <span className="absolute inset-0 bg-goldfill transition-opacity duration-1000" style={{ opacity: c.fill > 0.5 ? 0.6 + (c.fill - 0.5) * 0.8 : 0.08 + c.fill * 0.78 }} />
+                <span className={`relative text-xs font-bold ${c.fill > 0.5 ? 'text-ongold' : 'text-ink'}`}>{c.id}</span>
               </li>
             ))}
           </ul>

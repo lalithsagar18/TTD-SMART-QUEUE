@@ -1,9 +1,11 @@
-import { useMemo, useRef, type PointerEvent } from 'react';
+import { useMemo, useRef, useState, type PointerEvent } from 'react';
+import { Maximize2 } from 'lucide-react';
 import { useT } from '../lib/i18n';
 import { qrMatrix } from '../lib/qr';
 import { parseKey } from '../lib/sim';
 import type { Booking } from '../lib/types';
 import { Namam } from './Art';
+import { BigQr } from './BigQr';
 
 export function Qr({ value, className, label }: { value: string; className?: string; label?: string }) {
   const { path, size } = useMemo(() => {
@@ -24,6 +26,7 @@ export function Qr({ value, className, label }: { value: string; className?: str
 export function GoldPass({ booking }: { booking: Booking }) {
   const { t, day, hour } = useT();
   const card = useRef<HTMLDivElement>(null);
+  const [big, setBig] = useState(false);
 
   const tilt = (e: PointerEvent) => {
     const el = card.current;
@@ -39,6 +42,7 @@ export function GoldPass({ booking }: { booking: Booking }) {
   };
 
   return (
+    <>
     <div
       ref={card}
       onPointerMove={tilt}
@@ -66,7 +70,14 @@ export function GoldPass({ booking }: { booking: Booking }) {
       </div>
 
       <div className="relative flex items-center gap-4 px-6 py-5">
-        {booking.qr && <Qr value={booking.qr} label={`QR code for pass ${booking.code}`} className="h-32 w-32 shrink-0 rounded-lg" />}
+        {booking.qr && (
+          <button type="button" className="relative shrink-0 rounded-lg" onClick={() => setBig(true)} aria-label={t('bigQr')} title={t('bigQr')}>
+            <Qr value={booking.qr} label={`QR code for pass ${booking.code}`} className="h-32 w-32 rounded-lg" />
+            <span aria-hidden="true" className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#2a1a04] text-[#ffe9ad] print:hidden">
+              <Maximize2 className="h-4 w-4" />
+            </span>
+          </button>
+        )}
         <div className="min-w-0 text-left">
           <p className="font-display text-xl tracking-wide">{booking.code}</p>
           <p className="mt-1 text-sm font-semibold">{t('pilgrimsCount', { n: booking.people.length })}</p>
@@ -77,5 +88,7 @@ export function GoldPass({ booking }: { booking: Booking }) {
       </div>
       <p className="relative bg-[#2a1a04] px-4 py-2 text-center text-xs font-medium text-[#ffe9ad]">{t('notOfficial')}</p>
     </div>
+    <BigQr booking={booking} open={big} onClose={() => setBig(false)} />
+    </>
   );
 }

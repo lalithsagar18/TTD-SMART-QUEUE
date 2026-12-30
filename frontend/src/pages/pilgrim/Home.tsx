@@ -77,18 +77,18 @@ export function Home() {
                 {j.stage === 6 ? t('st6') : moving ? t('darshanIn', { t: duration(j.left) }) : t('yourSlot', { when: `${day(parseKey(booking.date))}, ${hour(booking.hour)}` })}
               </p>
               <p className="mt-3 text-muted">{t(!moving && j.stage === 0 && now >= reportTime(booking).getTime() ? 'goNow' : (`g${j.stage}` as Key))}</p>
-              <dl className="mt-4 w-full space-y-1.5 border-t border-line pt-4 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted">{t(booking.type)}</dt>
-                  <dd className="font-bold">{booking.code}</dd>
-                </div>
+              <div className="mt-4 w-full space-y-1.5 border-t border-line pt-4 text-sm">
+                <p className="flex justify-between gap-3">
+                  <span className="text-muted">{t(booking.type)}</span>
+                  <span className="font-bold">{booking.code}</span>
+                </p>
                 {/* a count of people ahead only exists in the demo's made-up crowd */}
                 {(!moving || settings.demoCrowd) && (
                   <p className="text-left font-semibold">{moving ? t('peopleAhead', { n: formatNumber(j.ahead) }) : t('reportBy', { t: time(reportTime(booking)) })}</p>
                 )}
                 <p className="text-left font-semibold">{t('compartment', { n: booking.compartment })}</p>
                 {!moving && <p className="text-left text-muted">{t('waitAbout', { t: duration(j.total) })}</p>}
-              </dl>
+              </div>
 
               <Link to="/pilgrim/passes" className="btn-gold mt-5 w-full">
                 <Ticket className="h-4 w-4" />

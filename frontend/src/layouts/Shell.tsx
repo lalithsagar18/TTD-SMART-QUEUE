@@ -36,6 +36,19 @@ function useGuard(role: Role) {
   return session?.role === role ? session : null;
 }
 
+/** The first thing a keyboard reaches: past the menus, straight to the page. */
+function SkipLink() {
+  const { t } = useT();
+  return (
+    <a
+      href="#main"
+      className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-full focus:bg-goldfill focus:px-4 focus:py-2 focus:font-semibold focus:text-ongold"
+    >
+      {t('skip')}
+    </a>
+  );
+}
+
 function SignOut({ label }: { label: string }) {
   return (
     <button type="button" className="btn-quiet !min-h-[2.5rem] !px-3" onClick={() => void signOut()} title={label} aria-label={label}>
@@ -65,9 +78,10 @@ export function PilgrimShell() {
 
   return (
     <div className="min-h-screen pb-24 lg:pb-8">
+      <SkipLink />
       <header className="sticky top-0 z-30 border-b border-line/60 bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
-          <Link to="/pilgrim" className="flex items-center gap-2.5">
+          <Link to="/pilgrim" className="flex items-center gap-2.5" aria-label={t('appName')}>
             <Namam />
             <span className="hidden font-display text-lg sm:inline">{t('appName')}</span>
           </Link>
@@ -103,7 +117,7 @@ export function PilgrimShell() {
         </nav>
       </header>
 
-      <main key={pathname} className="rise mx-auto max-w-6xl px-4 py-6">
+      <main key={pathname} id="main" tabIndex={-1} className="rise mx-auto max-w-6xl px-4 py-6">
         <Outlet />
       </main>
       <footer className="mx-auto max-w-6xl px-4 pb-6 text-sm text-muted">{t('notOfficial')}</footer>
@@ -157,6 +171,7 @@ export function StaffShell() {
   if (!session) return <Navigate to="/login" replace />;
   return (
     <div className="min-h-screen">
+      <SkipLink />
       <header className="border-b border-line/60">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
@@ -182,7 +197,7 @@ export function StaffShell() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-4xl px-4 py-6">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-6">
         <Outlet />
       </main>
     </div>
@@ -209,6 +224,7 @@ export function AdminShell() {
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[15rem_1fr]">
+      <SkipLink />
       <aside className="border-b border-line/60 bg-surface/60 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between gap-3 px-4 py-4">
           <div className="flex items-center gap-3">
@@ -248,7 +264,7 @@ export function AdminShell() {
           </div>
         </div>
       </aside>
-      <main key={pathname} className="rise min-w-0 px-4 py-6 lg:px-8">
+      <main key={pathname} id="main" tabIndex={-1} className="rise min-w-0 px-4 py-6 lg:px-8">
         <Outlet />
         <p className="mt-10 text-sm text-muted">{demoMode ? 'Concept demo with made-up data. Not an official TTD system.' : 'Concept build. Not an official TTD system.'}</p>
       </main>

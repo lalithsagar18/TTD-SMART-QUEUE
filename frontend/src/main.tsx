@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useLayoutEffect, type ComponentType } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminShell, PilgrimShell, StaffShell } from './layouts/Shell';
@@ -32,13 +32,28 @@ const Pilgrims = load(() => import('./pages/admin/Records'), 'Pilgrims');
 const Reports = load(() => import('./pages/admin/Records'), 'Reports');
 import './index.css';
 
-/** A new screen starts at its top, not where the last one was scrolled to. */
-function TopOfScreen() {
+/** A new screen starts at its top, names itself in the tab and takes the keyboard and screen reader with it. */
+function ScreenChange() {
   const { pathname } = useLocation();
+  const first = useRef(true);
   useLayoutEffect(() => {
     // braces matter: newer browsers return a promise here, which React would treat as a cleanup
     window.scrollTo(0, 0);
+    if (!first.current) document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true });
+    first.current = false;
   }, [pathname]);
+  useEffect(() => {
+    // the tab is named after the screen's heading, whatever language it is in
+    const name = () => {
+      const heading = document.querySelector('main h1')?.textContent?.trim();
+      const title = heading ? `${heading} | TTD Smart Queue` : 'TTD Smart Queue';
+      if (document.title !== title) document.title = title;
+    };
+    name();
+    const watch = new MutationObserver(name);
+    watch.observe(document.getElementById('root')!, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, []);
   return null;
 }
 
@@ -78,7 +93,7 @@ function App() {
 
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <TopOfScreen />
+      <ScreenChange />
       <Recover>
       <Suspense fallback={<p className="p-8 text-muted">Opening the control room</p>}>
       <Routes>

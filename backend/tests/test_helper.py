@@ -62,7 +62,7 @@ def test_the_answer_comes_back_and_nobody_is_named_in_what_was_sent(client, clau
     sent = claude.calls[0]
     assert sent["model"] == "claude-opus-5-6" and sent["output_config"] == {"effort": "low"}
     assert sent["fallbacks"] == "default" and sent["betas"] == ["server-side-fallback-2026-07-01"]
-    assert "Reply in Telugu" in sent["system"]
+    assert "use Telugu" in sent["system"]
     assert "09:30" in sent["system"] and "Slotted Sarva Darshan (free): about 2 h 15 min" in sent["system"]
     whole = sent["system"] + str(sent["messages"])
     for private in ("Vaidehi", "9876500001", "Sita", str(booking.get("code", "TTD-"))):

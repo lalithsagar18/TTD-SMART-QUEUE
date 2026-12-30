@@ -150,7 +150,7 @@ export function HillMap({
               onClick={() => onPick?.(z)}
               onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onPick?.(z))}
               tabIndex={onPick ? 0 : undefined}
-              role={onPick ? 'button' : undefined}
+              role={onPick ? 'button' : 'img'}
               aria-label={t(`z_${z}` as Key)}
               className={onPick ? 'cursor-pointer' : ''}
             >

@@ -241,3 +241,16 @@ def test_gate_guessing_is_limited(client, monkeypatch):
     monkeypatch.setattr(limiter, "hit", tight)
     codes = [client.post("/api/gate/verify", json={"code": "TTD-AAAAAA"}, headers=gate).status_code for _ in range(5)]
     assert codes == [200, 200, 200, 429, 429]
+
+
+def test_a_repeated_sos_raises_one_alert(client):
+    headers = pilgrim(client)
+    for _ in range(3):
+        assert client.post("/api/sos", json={"kind": "Medical", "zone": "gate"}, headers=headers).status_code == 201
+    calls = [a for a in state(client, admin(client))["alerts"] if a["source"] == "pilgrim" and a.get("code") == "sos_medical"]
+    assert len(calls) == 1
+
+
+def test_the_api_pages_are_off_unless_asked_for(client):
+    assert client.get("/api/docs").status_code == 404
+    assert client.get("/api/openapi.json").status_code == 404

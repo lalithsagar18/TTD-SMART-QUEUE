@@ -64,8 +64,8 @@ def create_app(config: Config) -> FastAPI:
     app = FastAPI(
         title="TTD Smart Queue (concept demo)",
         lifespan=lifespan,
-        docs_url="/api/docs" if config.demo_mode else None,
-        openapi_url="/api/openapi.json" if config.demo_mode else None,
+        docs_url="/api/docs" if config.api_docs else None,
+        openapi_url="/api/openapi.json" if config.api_docs else None,
         redoc_url=None,
     )
     app.state.config = config

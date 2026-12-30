@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Camera, CameraOff, CheckCircle2, QrCode, UserCheck, WifiOff, XCircle } from 'lucide-react';
+import { Camera, CameraOff, CheckCircle2, Flashlight, QrCode, UserCheck, WifiOff, XCircle } from 'lucide-react';
 import { Toggle, report, toast } from '../../components/ui';
 import { verifyPass, type GateReply } from '../../lib/actions';
 import { ApiError } from '../../lib/api';
@@ -131,6 +131,17 @@ export function Gate() {
 
   useEffect(() => () => stopCamera.current(), []);
 
+  // some phones can light the code up: null when this camera cannot
+  const [torch, setTorch] = useState<boolean | null>(null);
+  const track = useRef<MediaStreamTrack>();
+  const toggleTorch = () => {
+    const next = !torch;
+    track.current
+      ?.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] })
+      .then(() => setTorch(next))
+      .catch(() => setTorch(null));
+  };
+
   const toggleCamera = useCallback(async () => {
     if (camera === 'on') {
       stopCamera.current();
@@ -142,6 +153,8 @@ export function Gate() {
       const el = video.current!;
       el.srcObject = stream;
       await el.play();
+      track.current = stream.getVideoTracks()[0];
+      setTorch((track.current?.getCapabilities?.() as { torch?: boolean } | undefined)?.torch ? false : null);
       const read = await reader(el);
       let last = '';
       let lastAt = 0;
@@ -159,6 +172,7 @@ export function Gate() {
         window.clearInterval(timer);
         stream.getTracks().forEach((track) => track.stop());
         el.srcObject = null;
+        setTorch(null);
       };
       setCamera('on');
     } catch {
@@ -196,6 +210,17 @@ export function Gate() {
               <QrCode className="h-16 w-16 text-goldfill" />
               {t('gate_point')}
             </p>
+          )}
+          {!result && torch !== null && (
+            <button
+              type="button"
+              className={`btn absolute right-3 top-3 !min-h-[2.75rem] border-2 ${torch ? 'border-goldfill bg-goldfill text-ongold' : 'border-white/60 bg-black/40 text-white'}`}
+              aria-pressed={torch}
+              onClick={toggleTorch}
+            >
+              <Flashlight className="h-4 w-4" />
+              {t('gate_light')}
+            </button>
           )}
           <div aria-live="assertive">
             {result && (

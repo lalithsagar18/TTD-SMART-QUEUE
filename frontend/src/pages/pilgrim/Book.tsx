@@ -108,7 +108,7 @@ export function Book() {
               disabled={i > step}
               onClick={() => go(i)}
               aria-current={i === step ? 'step' : undefined}
-              aria-label={t(key)}
+              aria-label={`${i + 1}. ${t(key)}`}
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold ${
                 i < step ? 'border-transparent bg-goldfill text-ongold' : i === step ? 'border-gold text-gold' : 'border-line text-muted'
               }`}

@@ -75,7 +75,7 @@ export function Queue() {
               className={`relative flex aspect-[3/4] flex-col items-center justify-end overflow-hidden rounded-t-full border-2 bg-surface ${yours ? 'border-gold ring-4 ring-goldfill/50' : 'border-line'}`}
             >
               <span
-                className={`absolute inset-x-0 bottom-0 transition-all duration-[1800ms] ${c.fill > 0.85 ? 'bg-kumkum/60' : c.fill > 0.6 ? 'bg-goldfill/55' : 'bg-tulasi/45'}`}
+                className={`absolute inset-x-0 bottom-0 transition-all duration-[1800ms] ${c.fill > 0.85 ? 'bg-kumkum/60' : c.fill > 0.6 ? 'bg-goldfill/45' : 'bg-tulasi/45'}`}
                 style={{ height: `${c.fill * 100}%` }}
               />
               {yours && <Diya className="relative h-5 w-7" />}
