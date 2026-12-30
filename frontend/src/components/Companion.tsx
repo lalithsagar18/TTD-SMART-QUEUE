@@ -1,5 +1,5 @@
 /** Seva Mitra chat and voice commands, plus the emergency dialog. */
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HeartPulse, Mic, Send, ShieldAlert, UserRoundSearch, X } from 'lucide-react';
 import { raiseSOS } from '../lib/actions';
@@ -285,11 +285,14 @@ function Voice({
     },
     [],
   );
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
+  // a real modal dialog: the keyboard stays on this screen, and focus goes back where it was afterwards
+  const screen = useRef<HTMLDialogElement>(null);
+  // (a layout effect, so it is closed while still on the page: that is when focus can be handed back)
+  useLayoutEffect(() => {
+    const d = screen.current;
+    d?.showModal();
+    return () => d?.close();
+  }, []);
 
   const handle = async (text: string) => {
     setHeard(text);
@@ -328,7 +331,15 @@ function Voice({
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={t('voiceTitle')} className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-bg/95 px-4 py-10 text-center backdrop-blur">
+    <dialog
+      ref={screen}
+      aria-label={t('voiceTitle')}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none flex-col items-center justify-center overflow-y-auto border-0 bg-bg/95 px-4 py-10 text-center text-ink backdrop-blur"
+    >
       <button type="button" className="btn-line absolute right-4 top-4 !w-11 !px-0" onClick={onClose} aria-label={t('close')}>
         <X className="h-5 w-5" />
       </button>
@@ -396,7 +407,7 @@ function Voice({
           <Send className="h-5 w-5" />
         </button>
       </form>
-    </div>
+    </dialog>
   );
 }
 
