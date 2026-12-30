@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import secrets
 
-from sqlalchemy import JSON, BigInteger, Boolean, Date, ForeignKey, Index, Integer, String, text
+from sqlalchemy import JSON, BigInteger, Boolean, Date, ForeignKey, Index, Integer, String, false, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .clock import now_ms
@@ -23,7 +23,7 @@ class Account(Base):
     id: Mapped[str] = mapped_column(String(16), primary_key=True, default=new_id)
     role: Mapped[str] = mapped_column(String(10))  # pilgrim | staff | admin
     mobile: Mapped[str | None] = mapped_column(String(10), unique=True)  # pilgrims
-    login_id: Mapped[str | None] = mapped_column(String(32), unique=True)  # staff and control room
+    login_id: Mapped[str | None] = mapped_column(String(32), unique=True)  # staff, control room and demo guests
     name: Mapped[str] = mapped_column(String(60))
     password_hash: Mapped[str | None] = mapped_column(String(255))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -49,6 +49,9 @@ class LoginSession(Base):
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
     expires_at: Mapped[int] = mapped_column(BigInteger)
+    # made while anyone could sign in as anyone, so it stops working if demo mode is turned off
+    demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    device: Mapped[str | None] = mapped_column(String(16))  # demo mode: which browser signed in
 
 
 class Booking(Base):
@@ -117,6 +120,10 @@ class Alert(Base):
     status: Mapped[str] = mapped_column(String(10), default="open")
     source: Mapped[str] = mapped_column(String(10))
     assignee: Mapped[str | None] = mapped_column(String(60))
+    # for alerts the system writes itself, so screens can say them in the reader's language
+    code: Mapped[str | None] = mapped_column(String(20))
+    subject: Mapped[str | None] = mapped_column(String(60))
+    device: Mapped[str | None] = mapped_column(String(16))  # demo mode: typed by the visitor on this browser
 
 
 class Announcement(Base):
@@ -125,6 +132,10 @@ class Announcement(Base):
     id: Mapped[str] = mapped_column(String(16), primary_key=True, default=new_id)
     text: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms, index=True)
+    preset: Mapped[str | None] = mapped_column(String(20))  # a ready-made message, known in every language
+    text_te: Mapped[str | None] = mapped_column(String(400))
+    text_hi: Mapped[str | None] = mapped_column(String(400))
+    device: Mapped[str | None] = mapped_column(String(16))
 
 
 class Scan(Base):
@@ -137,6 +148,8 @@ class Scan(Base):
     note: Mapped[str] = mapped_column(String(200))
     gate: Mapped[str] = mapped_column(String(20))
     staff_id: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"))
+    reason: Mapped[str | None] = mapped_column(String(20))
+    params: Mapped[dict | None] = mapped_column(JSON)
 
 
 class FamilyMember(Base):
@@ -149,6 +162,7 @@ class FamilyMember(Base):
     zone: Mapped[str] = mapped_column(String(20), default="gate")
     missing: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[int] = mapped_column(BigInteger, default=now_ms)
+    seen_at: Mapped[int | None] = mapped_column(BigInteger)  # when the place was last reported
 
 
 class StaffDuty(Base):
@@ -187,6 +201,19 @@ class QueueSettings(Base):
     festival: Mapped[bool] = mapped_column(Boolean, default=False)
     shares: Mapped[dict] = mapped_column(JSON)
     demo_crowd: Mapped[bool] = mapped_column(Boolean, default=False)
+    revision: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))  # goes up on every change
+    seeded_for: Mapped[str | None] = mapped_column(String(20))  # demo sample records: the day and slot they are for
+
+
+class RateHit(Base):
+    """One counted try, for limits that every copy of the server shares."""
+
+    __tablename__ = "rate_hits"
+    __table_args__ = (Index("ix_rate_hits_key_at", "key", "at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(120))
+    at: Mapped[int] = mapped_column(BigInteger)
 
 
 class AuditEntry(Base):
@@ -199,3 +226,4 @@ class AuditEntry(Base):
     actor: Mapped[str] = mapped_column(String(60))
     action: Mapped[str] = mapped_column(String(60))
     detail: Mapped[str] = mapped_column(String(300), default="")
+    device: Mapped[str | None] = mapped_column(String(16))

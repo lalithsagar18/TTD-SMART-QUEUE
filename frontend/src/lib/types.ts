@@ -6,8 +6,10 @@ export type BookingStatus = 'booked' | 'checkedIn' | 'completed' | 'cancelled' |
 export interface Session {
   role: Role;
   name: string;
-  /** mobile number for pilgrims, staff id otherwise */
+  /** an opaque id for pilgrims, the staff id otherwise */
   id: string;
+  /** a pilgrim's own number; never sent to anyone else */
+  mobile?: string;
   token: string;
 }
 
@@ -29,8 +31,8 @@ export interface Booking {
   status: BookingStatus;
   createdAt: number;
   compartment: number;
-  /** what the QR code holds: the pass code and the server's signature */
-  qr: string;
+  /** what the QR code holds, signed by the server. Only sent to whoever may show the pass */
+  qr?: string;
   journeyStart?: number;
   journeySpeed?: number; // 1 = real time, 90 = demo
 }
@@ -59,12 +61,18 @@ export interface Alert {
   status: 'open' | 'handling' | 'resolved';
   source: 'system' | 'pilgrim' | 'staff';
   assignee?: string;
+  /** set on alerts the system words, so they can be shown in the reader's language */
+  code?: string;
+  subject?: string;
 }
 
 export interface Announcement {
   id: string;
   text: string;
   createdAt: number;
+  preset?: string;
+  te?: string;
+  hi?: string;
 }
 
 export interface ScanLog {
@@ -74,6 +82,8 @@ export interface ScanLog {
   ok: boolean;
   note: string;
   gate: string;
+  reason?: string | null;
+  params?: Record<string, string | number | boolean>;
 }
 
 export interface Member {
@@ -83,6 +93,9 @@ export interface Member {
   relation: string;
   zone: ZoneId;
   missing: boolean;
+  /** the private part of this person's check-in link */
+  link: string;
+  seenAt?: number;
 }
 
 export interface StaffMember {
@@ -136,6 +149,8 @@ export interface DB {
   feedback: Feedback[];
   audit: AuditEntry[];
   settings: Settings;
+  /** how many bookings there are in all; the control room only holds the newest */
+  bookingsTotal?: number;
 }
 
 export interface Prefs {

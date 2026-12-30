@@ -43,7 +43,9 @@ def test_otp_sign_in_asks_a_new_number_for_a_name(client):
     first = client.post("/api/auth/verify", json={"mobile": "9000000009", "code": "108108"})
     assert first.json() == {"needsName": True}
     second = client.post("/api/auth/verify", json={"mobile": "9000000009", "code": "108108", "name": "Gopal"})
-    assert second.json()["user"] == {"role": "pilgrim", "name": "Gopal", "id": "9000000009"}
+    user = second.json()["user"]
+    assert user["role"] == "pilgrim" and user["name"] == "Gopal" and user["mobile"] == "9000000009"
+    assert "9000000009" not in user["id"]  # the id that travels with passes says nothing about them
     # the code is spent once it has signed someone in
     again = client.post("/api/auth/verify", json={"mobile": "9000000009", "code": "108108"})
     assert again.json()["detail"]["code"] == "otp_expired"

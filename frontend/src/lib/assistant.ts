@@ -142,7 +142,7 @@ async function askAdmin(text: string): Promise<Reply> {
   const cast = text.match(/^(?:broadcast|announce)\b[:,]?\s*(.+)$/i);
   if (cast) {
     if (cast[1].length > 160) return { text: 'Keep an announcement under 160 characters.' };
-    await broadcast(cast[1]);
+    await broadcast({ text: cast[1] });
     return { text: `Announcement sent to pilgrims: ${cast[1]}` };
   }
   const gate = text.match(/\b(open|close)\b.*\bgate/i);

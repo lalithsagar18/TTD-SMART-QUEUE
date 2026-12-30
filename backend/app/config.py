@@ -28,6 +28,10 @@ class Config:
     pilgrim_session_hours: int = 24 * 7
     worker_session_hours: int = 12
     proxy_hops: int = 0  # proxies in front of the server that add the caller's address
+    # a Twilio-compatible SMS account. Without it, real mode cannot send sign-in codes
+    sms_account: str = ""
+    sms_token: str = ""
+    sms_sender: str = ""
 
 
 def _flag(name: str) -> bool:
@@ -82,4 +86,7 @@ def load_config() -> Config:
         initial_staff_password=os.getenv("INITIAL_STAFF_PASSWORD", ""),
         frontend_dist=Path(dist) if dist else DEFAULT_DIST,
         proxy_hops=int(hops),
+        sms_account=os.getenv("TWILIO_ACCOUNT_SID", "").strip(),
+        sms_token=os.getenv("TWILIO_AUTH_TOKEN", "").strip(),
+        sms_sender=os.getenv("TWILIO_FROM", "").strip(),
     )

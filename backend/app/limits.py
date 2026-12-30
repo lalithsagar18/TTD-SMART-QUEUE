@@ -1,43 +1,53 @@
-"""Limits on how often and how much. Kept in memory, which is enough for one server process."""
+"""Limits on how often and how much."""
 
 from __future__ import annotations
 
+import random
 import threading
-import time
-from collections import deque
 
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.orm import Session
 from starlette.responses import JSONResponse
 
+from . import clock
 from .errors import ApiError
+from .models import RateHit
 
 
 class RateLimiter:
-    def __init__(self) -> None:
-        self._hits: dict[str, deque[float]] = {}
+    """How often something may be tried. Counted in the database, so every copy of the server agrees."""
+
+    def __init__(self, postgres: bool) -> None:
+        self._postgres = postgres
         self._lock = threading.Lock()
 
-    def hit(self, key: str, limit: int, window: float) -> None:
+    def hit(self, db: Session, key: str, limit: int, window: float) -> int:
         """Count one try against `key`, or refuse if it has had `limit` in the last `window` seconds.
 
-        Checking and counting happen together, so tries sent all at once cannot slip past.
+        Checking and counting happen under one lock, so tries sent all at once cannot slip past.
+        This commits, so call it before writing anything else.
         """
-        now = time.monotonic()
+        key = key[:120]
         with self._lock:
-            if len(self._hits) > 50_000:  # never let the table grow without bound
-                self._hits.clear()
-            hits = self._hits.setdefault(key, deque())
-            while hits and hits[0] < now - window:
-                hits.popleft()
-            if len(hits) >= limit:
+            if self._postgres:  # other copies of the server queue here too
+                db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": key})
+            now = clock.now_ms()
+            since = now - int(window * 1000)
+            count = db.scalar(select(func.count()).select_from(RateHit).where(RateHit.key == key, RateHit.at > since))
+            if count >= limit:
+                db.rollback()
                 raise ApiError(429, "too_many", "Too many tries. Wait a few minutes and try again.")
-            hits.append(now)
+            tried = RateHit(key=key, at=now)
+            db.add(tried)
+            if random.random() < 0.02:  # now and then, throw away counts too old to matter
+                db.execute(delete(RateHit).where(RateHit.at < now - 86_400_000))
+            db.commit()
+            return tried.id
 
-    def release(self, key: str) -> None:
-        """Take back the latest try, for one that turned out to be right."""
-        with self._lock:
-            hits = self._hits.get(key)
-            if hits:
-                hits.pop()
+    def release(self, db: Session, hit_id: int) -> None:
+        """Take back a try that turned out to be right."""
+        db.execute(delete(RateHit).where(RateHit.id == hit_id))
+        db.commit()
 
 
 class BodyLimit:

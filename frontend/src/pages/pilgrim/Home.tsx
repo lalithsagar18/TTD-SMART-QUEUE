@@ -7,7 +7,7 @@ import { report, toast } from '../../components/ui';
 import { demoJourney } from '../../lib/actions';
 import { nextBooking } from '../../lib/assistant';
 import { chime, ringBell, speak } from '../../lib/audio';
-import { formatNumber, useT, type Key } from '../../lib/i18n';
+import { announcementText, formatNumber, useT, type Key } from '../../lib/i18n';
 import { TYPES, journey, parseKey, reportTime, waitNow } from '../../lib/sim';
 import { useDB, useMeta, useNow, useSession } from '../../lib/store';
 
@@ -21,7 +21,7 @@ const scriptOf = (text: string) => (/[\u0C00-\u0C7F]/.test(text) ? 'te' : /[\u09
 
 export function Home() {
   const me = useSession()!;
-  const { t, duration, time, day, hour } = useT();
+  const { t, duration, time, day, hour, lang } = useT();
   const settings = useDB((d) => d.settings);
   const { demoMode } = useMeta();
   const announcements = useDB((d) => d.announcements);
@@ -149,17 +149,20 @@ export function Home() {
           {t('announcements')}
         </h2>
         <ul className="space-y-2">
-          {announcements.slice(0, 4).map((a) => (
-            <li key={a.id} className="flex items-start gap-3 rounded-xl bg-surface px-4 py-3">
-              <span className="min-w-0 flex-1">
-                {a.text}
-                <span className="block text-xs text-muted">{time(a.createdAt)}</span>
-              </span>
-              <button type="button" className="btn-quiet !min-h-0 !p-2" onClick={() => speak(a.text, scriptOf(a.text))} aria-label={t('listen')} title={t('listen')}>
-                <Volume2 className="h-4 w-4" />
-              </button>
-            </li>
-          ))}
+          {announcements.slice(0, 4).map((a) => {
+            const text = announcementText(lang, a);
+            return (
+              <li key={a.id} className="flex items-start gap-3 rounded-xl bg-surface px-4 py-3">
+                <span className="min-w-0 flex-1">
+                  {text}
+                  <span className="block text-xs text-muted">{time(a.createdAt)}</span>
+                </span>
+                <button type="button" className="btn-quiet !min-h-0 !p-2" onClick={() => speak(text, scriptOf(text))} aria-label={t('listen')} title={t('listen')}>
+                  <Volume2 className="h-4 w-4" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </section>
     </div>

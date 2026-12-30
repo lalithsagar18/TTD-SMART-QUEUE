@@ -3,19 +3,44 @@
 from __future__ import annotations
 
 import datetime as dt
+import unicodedata
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 Zone = Literal[
     "gate", "security", "complex", "lines", "mahadwaram", "temple", "laddu",
     "annaprasadam", "medical", "tonsure", "pushkarini", "footpath", "busstand",
 ]  # fmt: skip
 Darshan = Literal["ssd", "special", "divya", "priority"]
+Preset = Literal["water", "children", "compartments", "dress", "wheelchair", "patience"]
 Mobile = Annotated[str, StringConstraints(pattern=r"^\d{10}$")]
+# a random value the browser keeps. In the demo it keeps what one visitor types away from the others
+Device = Annotated[str, StringConstraints(max_length=64, pattern=r"^[A-Za-z0-9-]*$")]
+# characters that reorder text on screen, so a name could be made to read as something else
+REORDERING = set("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 
-class Body(BaseModel):
+def readable(value: object) -> None:
+    """Refuse control characters (a NUL breaks the database) and characters that disguise text."""
+    if isinstance(value, str):
+        for char in value:
+            if char in REORDERING or (char not in "\n\t" and unicodedata.category(char) in ("Cc", "Cs")):
+                raise ValueError("has characters that cannot be used")
+    elif isinstance(value, list):
+        for item in value:
+            readable(item)
+
+
+class Text(BaseModel):
+    @field_validator("*", mode="after")
+    @classmethod
+    def printable(cls, value):
+        readable(value)
+        return value
+
+
+class Body(Text):
     model_config = ConfigDict(str_strip_whitespace=True)
 
 
@@ -27,15 +52,18 @@ class OtpVerify(Body):
     mobile: Mobile
     code: Annotated[str, StringConstraints(pattern=r"^\d{6}$")]
     name: str = Field("", max_length=60)
+    device: Device = ""
 
 
-class StaffLogin(BaseModel):  # not stripped: spaces may be part of a password
+class StaffLogin(Text):  # not stripped: spaces may be part of a password
     loginId: str = Field(min_length=1, max_length=32)
     password: str = Field(min_length=1, max_length=128)
+    device: Device = ""
 
 
 class DemoLogin(Body):
     role: Literal["pilgrim", "staff", "admin"]
+    device: Device = ""
 
 
 class PersonIn(Body):
@@ -55,6 +83,15 @@ class MemberIn(Body):
     name: str = Field(min_length=1, max_length=60)
     relation: str = Field("", max_length=30)
     zone: Zone = "gate"
+
+
+class MemberZoneIn(Body):
+    zone: Zone
+
+
+class CheckinIn(Body):
+    zone: Zone | None = None
+    help: bool = False
 
 
 class MissingIn(Body):
@@ -77,8 +114,10 @@ class JourneyIn(Body):
 
 
 class VerifyIn(Body):
-    code: str = Field(min_length=1, max_length=120)
+    code: str = Field(min_length=1, max_length=200)
     gate: Literal["Gate 1", "Gate 2", "Gate 3", "Gate 4"] = "Gate 1"
+    confirmed: bool = False  # staff checked the photo ID for a typed code
+    offlineAt: int | None = Field(None, ge=0)  # when a gate phone checked this with no network
 
 
 class AlertIn(Body):
@@ -93,7 +132,14 @@ class AlertPatch(Body):
 
 
 class AnnouncementIn(Body):
-    text: str = Field(min_length=1, max_length=160)
+    text: str = Field("", max_length=160)
+    preset: Preset | None = None
+
+    @model_validator(mode="after")
+    def one_of(self) -> AnnouncementIn:
+        if bool(self.text) == bool(self.preset):
+            raise ValueError("send either your own text or a ready-made message")
+        return self
 
 
 class Shares(Body):
@@ -121,3 +167,13 @@ class SettingsPatch(Body):
 class TeamPatch(Body):
     zone: Zone | None = None
     onDuty: bool | None = None
+
+
+class ChatTurn(Body):
+    role: Literal["user", "assistant"]
+    text: str = Field(min_length=1, max_length=1500)
+
+
+class ChatIn(Body):
+    messages: list[ChatTurn] = Field(min_length=1, max_length=12)
+    lang: Literal["en", "te", "hi"] = "en"

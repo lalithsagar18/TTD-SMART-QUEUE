@@ -5,7 +5,7 @@ import { LiveRiver, stressColour } from '../../components/LiveRiver';
 import { PageHead, Toggle, reportEn, toast } from '../../components/ui';
 import { broadcast, setAlert, updateSettings } from '../../lib/actions';
 import { speak } from '../../lib/audio';
-import { formatDuration, formatNumber, translate, type Key } from '../../lib/i18n';
+import { PRESETS, formatDuration, formatNumber, translate, type Key } from '../../lib/i18n';
 import { COMPARTMENT_CAP, compartments, liveStats, stations, waitNow } from '../../lib/sim';
 import { useDB, useNow } from '../../lib/store';
 import type { Alert, Settings, Tunable, ZoneId } from '../../lib/types';
@@ -47,7 +47,9 @@ export function Command() {
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
-    broadcast(message)
+    // a ready-made message travels as its name, so every pilgrim reads it in their own language
+    const preset = PRESETS.find((id) => translate('en', `pre_${id}`) === message.trim());
+    broadcast(preset ? { preset } : { text: message })
       .then(() => {
         if (aloud) speak(message, 'en');
         toast('Announcement sent to every pilgrim screen.');
@@ -190,7 +192,7 @@ export function Command() {
           </button>
         </form>
         <div className="mt-2 flex flex-wrap gap-2">
-          {['Water and buttermilk are available in every compartment.', 'Please keep your children close to you.', 'Compartment gates open in ten minutes.'].map((x) => (
+          {PRESETS.map((id) => translate('en', `pre_${id}`)).map((x) => (
             <button key={x} type="button" className="chip hover:border-gold" onClick={() => setMessage(x)}>
               {x}
             </button>

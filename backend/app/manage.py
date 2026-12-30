@@ -10,12 +10,12 @@ from __future__ import annotations
 import argparse
 import getpass
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .config import load_config
 from .db import make_engine
-from .models import Account
+from .models import Account, LoginSession
 from .security import hash_password
 from .server import migrate
 
@@ -42,6 +42,8 @@ def main() -> None:
             account = Account(login_id=login_id, role=args.role, name=args.name)
             db.add(account)
         account.role, account.name, account.password_hash, account.active = args.role, args.name, hash_password(password), True
+        db.flush()
+        db.execute(delete(LoginSession).where(LoginSession.account_id == account.id))  # a new password ends old sign-ins
         db.commit()
     print(f"{login_id} can now sign in as {args.role}.")
 

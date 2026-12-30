@@ -1,4 +1,5 @@
-/** Small QR encoder: byte mode, error correction M, versions 1-6 (up to 106 bytes). */
+/** Small QR encoder: error correction M, versions 1-6. Capital letters and digits pack tighter (154) than other text (106). */
+const COMPACT = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
 
 // [data codewords, error codewords per block, blocks]
 const VERSIONS = [
@@ -74,18 +75,27 @@ function penalty(m: boolean[][]) {
 }
 
 export function qrMatrix(text: string): boolean[][] {
-  const bytes = Array.from(new TextEncoder().encode(text));
-  const v = VERSIONS.findIndex(([d]) => bytes.length + 2 <= d);
-  if (v < 0) throw new Error('Text is too long for this QR code');
-  const [dataLen, eccLen, blocks] = VERSIONS[v];
-
   const bits: number[] = [];
   const push = (value: number, length: number) => {
     for (let i = length - 1; i >= 0; i--) bits.push((value >>> i) & 1);
   };
-  push(4, 4);
-  push(bytes.length, 8);
-  bytes.forEach((b) => push(b, 8));
+  const at = [...text].map((c) => COMPACT.indexOf(c));
+  if (at.every((i) => i >= 0)) {
+    push(2, 4); // alphanumeric mode: two characters in eleven bits
+    push(at.length, 9);
+    for (let i = 0; i < at.length; i += 2) {
+      if (i + 1 < at.length) push(at[i] * 45 + at[i + 1], 11);
+      else push(at[i], 6);
+    }
+  } else {
+    const bytes = Array.from(new TextEncoder().encode(text));
+    push(4, 4); // byte mode
+    push(bytes.length, 8);
+    bytes.forEach((b) => push(b, 8));
+  }
+  const v = VERSIONS.findIndex(([d]) => bits.length <= d * 8);
+  if (v < 0) throw new Error('Text is too long for this QR code');
+  const [dataLen, eccLen, blocks] = VERSIONS[v];
   push(0, Math.min(4, dataLen * 8 - bits.length));
   while (bits.length % 8) bits.push(0);
   const data: number[] = [];

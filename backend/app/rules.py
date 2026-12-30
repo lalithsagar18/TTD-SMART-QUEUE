@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import datetime as dt
-import hmac
 import random
 import secrets
+from dataclasses import dataclass, field
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects import postgresql, sqlite
@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from . import clock
 from .errors import ApiError
-from .models import Account, Booking, BookingPerson, QueueSettings, Scan, SlotUsage
-from .security import pass_signature
+from .models import Account, Alert, Booking, BookingPerson, QueueSettings, Scan, SlotUsage
+from .security import signed_by_us
 
 PRICES = {"ssd": 0, "special": 300, "divya": 0, "priority": 0}
 SLOT_HOURS = (4, 6, 8, 10, 12, 14, 16, 18, 20, 22)
@@ -24,6 +24,11 @@ BOOKING_DAYS = 35
 MAX_PEOPLE = 6
 COMPARTMENTS = 32
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I to misread
+# a pass gets in from an hour before its slot until half an hour after the slot ends
+GATE_EARLY = dt.timedelta(minutes=60)
+GATE_LATE = dt.timedelta(minutes=30)
+# an offline gate check may be reported this long after it happened
+OFFLINE_LIMIT_MS = 24 * 3_600_000
 
 
 def slot_capacity(settings: QueueSettings, kind: str) -> int:
@@ -41,6 +46,23 @@ def check_slot(day: dt.date, hour: int) -> None:
         raise ApiError(400, "invalid", "That is not a darshan time.")
     if day == today and hour <= clock.now_ist().hour:
         raise ApiError(400, "past_slot", "That time has passed. Pick a later time.")
+
+
+def admission_window(day: dt.date, hour: int) -> tuple[dt.datetime, dt.datetime]:
+    """When the gate lets a pass for this slot in."""
+    start = dt.datetime(day.year, day.month, day.day, hour, tzinfo=clock.IST)
+    return start - GATE_EARLY, start + dt.timedelta(hours=SLOT_LENGTH_HOURS) + GATE_LATE
+
+
+def due_slot(now: dt.datetime) -> int | None:
+    """The slot whose pilgrims are at the gate now: the next one once reporting opens, else the running one."""
+    minutes = now.hour * 60 + now.minute
+    early = int(GATE_EARLY.total_seconds() // 60)
+    for hour in SLOT_HOURS:
+        if hour * 60 - early <= minutes < hour * 60:
+            return hour
+    running = [h for h in SLOT_HOURS if h * 60 <= minutes < (h + SLOT_LENGTH_HOURS) * 60]
+    return running[-1] if running else None
 
 
 def _reserve(db: Session, day: dt.date, hour: int, kind: str, places: int, capacity: int) -> None:
@@ -128,54 +150,152 @@ def cancel_booking(db: Session, booking: Booking) -> None:
     db.commit()
 
 
-def read_pass_code(secret: str, raw: str) -> tuple[str, str | None]:
-    """The pass code from a scanned QR or a typed code, plus a reason if the QR is not genuine."""
-    text = raw.strip()
-    if not text.upper().startswith("TTDSQ|"):
-        return text.upper()[:40], None
-    parts = text.split("|")
-    if len(parts) != 3:
-        return "UNREADABLE", "This QR code is not a valid pass."
-    code, signature = parts[1].upper()[:40], parts[2].upper()
-    if not hmac.compare_digest(signature.encode(), pass_signature(secret, code).encode()):
-        return code, "This QR code was not issued by this system. Do not admit."
-    return code, None
+# ---------- the gate ----------
+
+# English wording of each outcome; the screens translate by the outcome's name
+GATE_NOTES = {
+    "unreadable": "This code cannot be read. Scan it again, or type the code printed on the pass.",
+    "forged": "This QR code was not issued by this system. Do not admit.",
+    "old_code": "This QR code is from an older version. Ask the pilgrim to open the pass again.",
+    "unknown": "No pass has this code. Check the letters and try again.",
+    "cancelled": "This pass was cancelled.",
+    "completed": "Darshan is already completed on this pass.",
+    "used": "This pass has already been checked in.",
+    "early": "Too early. This pass is for {when}. Reporting opens at {opens}.",
+    "late": "Too late. This pass was for {when}. Reporting closed at {closes}.",
+    "check_id": "Typed code. Check the photo ID of {name} before admitting.",
+    "admit": "Admit {count}. Send to compartment {compartment}.",
+    "conflict": "Let in while offline, but this pass should have been refused. Look for {name}.",
+}
 
 
-def verify_pass(db: Session, secret: str, raw: str, gate: str, staff: Account) -> tuple[bool, str, Booking | None]:
-    """Admit a pass once, on its own day. Every attempt is recorded."""
-    code, problem = read_pass_code(secret, raw)
-    booking = None if problem else db.scalar(select(Booking).where(Booking.code == code))
-    ok = False
+@dataclass(frozen=True)
+class Presented:
+    code: str
+    signed: bool  # read from a QR this system made
+    problem: str | None = None
 
-    if problem:
-        note = problem
+
+@dataclass
+class GateResult:
+    ok: bool
+    reason: str
+    note: str
+    booking: Booking | None
+    params: dict = field(default_factory=dict)
+
+
+def read_pass(secret: str, raw: str) -> Presented:
+    """The pass code from a scanned QR or a typed code, plus why the QR is not genuine, if it is not."""
+    text = raw.strip().upper()
+    if not text.startswith("TTDSQ"):
+        return Presented(text[:40], signed=False)
+    parts = text.split(":")
+    if parts[0] != "TTDSQ2":
+        return Presented("OLD QR", False, "old_code")
+    if len(parts) != 7:
+        return Presented("UNREADABLE", False, "unreadable")
+    if not signed_by_us(secret, ":".join(parts[:6]), parts[6]):
+        return Presented(parts[1][:40], False, "forged")
+    return Presented(parts[1][:40], True)
+
+
+def _ms(moment: dt.datetime) -> int:
+    return int(moment.timestamp() * 1000)
+
+
+def _at(moment: dt.datetime) -> str:
+    return f"{moment.hour % 12 or 12}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}"
+
+
+def verify_pass(
+    db: Session,
+    secret: str,
+    raw: str,
+    gate: str,
+    staff: Account,
+    confirmed: bool = False,
+    offline_at: int | None = None,
+) -> GateResult:
+    """Admit a pass once, at its own time. Every decision is recorded.
+
+    `offline_at` reports a check a gate phone already made with no network: the pilgrim is inside,
+    so a pass that should have been refused raises an alert.
+    """
+    offline = offline_at is not None
+    if offline and not clock.now_ms() - OFFLINE_LIMIT_MS <= offline_at <= clock.now_ms() + 5 * 60_000:
+        raise ApiError(400, "invalid", "That offline check is too old, or from the future.")
+
+    presented = read_pass(secret, raw)
+    booking = None if presented.problem else db.scalar(select(Booking).where(Booking.code == presented.code))
+    at = dt.datetime.fromtimestamp(offline_at / 1000, clock.IST) if offline else clock.now_ist()
+
+    # the same offline check sent twice, because the first answer was lost
+    if offline and booking is not None and booking.status in ("checkedIn", "completed") and booking.journey_start == offline_at:
+        params = {"count": len(booking.people), "compartment": booking.compartment}
+        return GateResult(True, "admit", GATE_NOTES["admit"].format(**params), booking, params)
+
+    params: dict = {}
+    words: dict = {}
+    if presented.problem:
+        reason = presented.problem
     elif booking is None:
-        note = "No pass has this code. Check the letters and try again."
+        reason = "unknown"
     elif booking.status == "cancelled":
-        note = "This pass was cancelled."
+        reason = "cancelled"
     elif booking.status == "completed":
-        note = "Darshan is already completed on this pass."
+        reason = "completed"
     elif booking.status == "checkedIn":
-        note = "This pass has already been checked in."
-    elif booking.date != clock.today():
-        note = f"This pass is for {booking.date.day} {booking.date:%b %Y}, not today."
+        reason = "used"
     else:
-        # only the first of two simultaneous scans can change "booked" to "checkedIn"
-        admitted = db.execute(
-            update(Booking)
-            .where(Booking.id == booking.id, Booking.status == "booked")
-            .values(status="checkedIn", journey_start=clock.now_ms(), journey_speed=1)
-        )
-        ok = admitted.rowcount == 1
-        note = (
-            f"Admit {len(booking.people)}. Send to compartment {booking.compartment}."
-            if ok
-            else "This pass has already been checked in."
-        )
+        opens, closes = admission_window(booking.date, booking.hour)
+        if not opens <= at <= closes:
+            reason = "early" if at < opens else "late"
+            params = {"date": booking.date.isoformat(), "hour": booking.hour, "opens": _ms(opens), "closes": _ms(closes)}
+            when = f"{booking.date.day} {booking.date:%b}, {_at(opens + GATE_EARLY)}"
+            words = {"when": when, "opens": _at(opens), "closes": _at(closes)}
+        elif not presented.signed and not confirmed:
+            # a code can be read over someone's shoulder; only the signed QR proves it is the pass itself
+            lead = booking.people[0].name
+            return GateResult(False, "check_id", GATE_NOTES["check_id"].format(name=lead), booking, {"name": lead})
+        else:
+            # only the first of two simultaneous scans can change "booked" to "checkedIn"
+            admitted = db.execute(
+                update(Booking)
+                .where(Booking.id == booking.id, Booking.status == "booked")
+                .values(status="checkedIn", journey_start=offline_at or clock.now_ms(), journey_speed=1)
+            )
+            reason = "admit" if admitted.rowcount == 1 else "used"
+            if reason == "admit":
+                params = {"count": len(booking.people), "compartment": booking.compartment}
+                params["typed"] = not presented.signed
 
-    db.add(Scan(code=code, ok=ok, note=note, gate=gate, staff_id=staff.id))
+    ok = reason == "admit"
+    if offline and not ok:
+        name = booking.people[0].name if booking else presented.code
+        db.add(
+            Alert(
+                level="warning",
+                title=f"Gate check: pass {presented.code} was let in offline but should have been refused",
+                zone="gate",
+                source="system",
+                code="gate_conflict",
+                subject=presented.code,
+            )
+        )
+        params, words, reason = {"name": name, "why": reason}, {"name": name}, "conflict"
+
+    note = GATE_NOTES[reason].format(**{**params, **words})  # words are the readable form of the times
+    if ok and params.get("typed"):
+        note += " Typed code, ID checked."
+    if offline:
+        params["offline"] = True
+        note += " Checked while offline."
+
+    db.add(
+        Scan(code=presented.code, ok=ok, note=note[:200], reason=reason, params=params, gate=gate, staff_id=staff.id)
+    )
     db.commit()
     if booking is not None:
         db.refresh(booking)
-    return ok, note, booking
+    return GateResult(ok, reason, note, booking, params)

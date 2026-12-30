@@ -38,7 +38,7 @@ export function Settings() {
   return (
     <div className="grid items-start gap-8 lg:grid-cols-2">
       <section>
-        <PageHead title={t('settings')} sub={`${me.name}, +91 ${me.id}`} />
+        <PageHead title={t('settings')} sub={me.mobile ? `${me.name}, +91 ${me.mobile}` : me.name} />
         <div className="panel space-y-5 p-5">
           <div>
             <p className="label">{t('language')}</p>

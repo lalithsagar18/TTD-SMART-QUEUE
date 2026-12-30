@@ -9,18 +9,21 @@ from alembic import command
 from alembic.config import Config as AlembicConfig
 from fastapi import Depends, FastAPI, Request, WebSocket
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from .api import admin, auth, pilgrim, staff
+from . import clock
+from .api import admin, auth, checkin, pilgrim, staff
 from .config import BACKEND_DIR, Config
 from .db import make_engine, setup_lock
-from .deps import get_config, get_db, optional_account
+from .deps import device_of, get_config, get_db, optional_account
 from .errors import ApiError
 from .limits import BodyLimit, RateLimiter
 from .live import Hub
-from .models import Account
+from .models import Account, QueueSettings
+from .security import keyed_hash
 from .seed import ensure_base
 from .state import snapshot
 
@@ -67,14 +70,18 @@ def create_app(config: Config) -> FastAPI:
     )
     app.state.config = config
     app.state.sessions = sessions
-    app.state.hub = Hub()
-    app.state.limiter = RateLimiter()
+    app.state.hub = Hub(config.demo_mode)
+    app.state.limiter = RateLimiter(postgres=engine.dialect.name == "postgresql")
 
     app.add_middleware(BodyLimit, limit=MAX_BODY)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        response = await call_next(request)
+        # a NUL character in an address would reach the database, which refuses it with a crash
+        if "\x00" in request.url.path or any("\x00" in value for value in request.query_params.values()):
+            response = JSONResponse({"detail": {"code": "invalid", "message": "That address is not valid."}}, status_code=400)
+        else:
+            response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "same-origin"
@@ -94,20 +101,29 @@ def create_app(config: Config) -> FastAPI:
         message = f"{field}: {first['msg']}" if field else first["msg"]
         return JSONResponse({"detail": {"code": "invalid", "message": message}}, status_code=422)
 
-    for module in (auth, pilgrim, staff, admin):
+    for module in (auth, pilgrim, staff, admin, checkin):
         app.include_router(module.router)
 
     @app.get("/api/health", tags=["health"])
-    def health():
+    def health(db: Session = Depends(get_db)):
+        db.execute(text("SELECT 1"))  # healthy only if the database answers too
         return {"status": "ok", "demo": config.demo_mode}
 
     @app.get("/api/state", tags=["state"])
     def state(
+        request: Request,
         account: Account | None = Depends(optional_account),
         db: Session = Depends(get_db),
         settings: Config = Depends(get_config),
     ):
-        return snapshot(db, settings, account)
+        # screens ask every few seconds; answer "nothing new" without reading everything again.
+        # The minute is in the tag because waits and pass times move on by themselves.
+        revision = db.scalar(select(QueueSettings.revision).where(QueueSettings.id == 1))
+        who = f"{account.id if account else ''}:{device_of(request) or ''}"
+        tag = '"' + keyed_hash(settings.secret_key, f"{revision}:{clock.now_ms() // 60_000}:{who}")[:24] + '"'
+        if request.headers.get("if-none-match", "").removeprefix("W/") == tag:
+            return Response(status_code=304, headers={"ETag": tag})
+        return JSONResponse(snapshot(db, settings, account, device_of(request)), headers={"ETag": tag})
 
     @app.websocket("/api/live")
     async def live(socket: WebSocket):
@@ -129,8 +145,10 @@ def _serve_website(app: FastAPI, config: Config) -> None:
     def website(path: str):
         if path == "api" or path.startswith("api/"):
             raise ApiError(404, "not_found", "Not found.")
-        file = (dist / path).resolve()
-        if path and file.is_relative_to(dist) and file.is_file():
-            return FileResponse(file)
+        # never let an address that looks like a disk or network path reach the disk
+        if path and not path.startswith(("/", "\\")) and ":" not in path:
+            file = (dist / path).resolve()
+            if file.is_relative_to(dist) and file.is_file():
+                return FileResponse(file)
         # every other address is a screen of the single-page app
         return FileResponse(index, headers={"Content-Security-Policy": PAGE_POLICY, "Cache-Control": "no-cache"})

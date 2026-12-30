@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 from concurrent.futures import ThreadPoolExecutor
 
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from sqlalchemy import select
 
 from app import clock, rules
 from app.errors import ApiError
-from app.models import Account, Booking, QueueSettings, SlotUsage
+from app.models import Account, Booking, QueueSettings, Scan, SlotUsage
 from tests.conftest import PEOPLE, admin, booking_body, day, pilgrim, staff
 
 
@@ -24,7 +28,7 @@ def test_booking_gives_a_signed_pass_and_charges_nothing(client):
     headers = pilgrim(client)
     booking = book(client, headers, kind="special", people=PEOPLE * 2).json()["booking"]
     assert booking["code"].startswith("TTD-") and booking["amount"] == 600 and booking["status"] == "booked"
-    assert booking["qr"].startswith(f"TTDSQ|{booking['code']}|")
+    assert booking["qr"].startswith(f"TTDSQ2:{booking['code']}:{day().replace('-', '')}:10:2:{booking['compartment']}:")
     assert [b["id"] for b in client.get("/api/state", headers=headers).json()["bookings"]] == [booking["id"]]
 
 
@@ -125,28 +129,37 @@ def test_a_pilgrim_cannot_see_or_cancel_another_pilgrims_pass(client):
     assert journey.status_code == 404
 
 
-def today_pass(client, headers) -> dict:
-    """A pass for today, written directly, since today's slots may all have passed."""
-    booking = book(client, headers).json()["booking"]
+def pass_for(client, headers, hour: int = 10) -> dict:
+    """A pass for one of today's slots, moved there directly so the slot can be any time."""
+    made = book(client, headers).json()["booking"]
     with client.app.state.sessions() as db:
-        db.get(Booking, booking["id"]).date = clock.today()
+        row = db.get(Booking, made["id"])
+        row.date, row.hour = clock.today(), hour
         db.commit()
-    return booking
+    return next(b for b in client.get("/api/state", headers=headers).json()["bookings"] if b["id"] == made["id"])
 
 
-def test_a_pass_admits_once(client):
+def check(client, headers, code: str, **more) -> dict:
+    reply = client.post("/api/gate/verify", json={"code": code, **more}, headers=headers)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def test_a_pass_admits_once(client, clock_at):
+    clock_at(10, 15)
     headers = pilgrim(client)
-    booking = today_pass(client, headers)
+    booking = pass_for(client, headers)
     gate = staff(client)
 
     def admitted() -> int:  # the demo's sample records already have some people inside
         return client.get("/api/state").json()["settings"]["real"]["admittedToday"]
 
     before = admitted()
-    first = client.post("/api/gate/verify", json={"code": booking["qr"], "gate": "Gate 2"}, headers=gate).json()
-    assert first["ok"] is True and first["booking"]["status"] == "checkedIn"
-    second = client.post("/api/gate/verify", json={"code": booking["code"].lower()}, headers=gate).json()
-    assert second["ok"] is False and "already" in second["note"]
+    first = check(client, gate, booking["qr"], gate="Gate 2")
+    assert first["ok"] is True and first["reason"] == "admit" and first["booking"]["status"] == "checkedIn"
+    assert "qr" not in first["booking"]  # the gate has no use for the pass itself
+    second = check(client, gate, booking["qr"].lower())
+    assert second["ok"] is False and second["reason"] == "used" and "already" in second["note"]
     scans = client.get("/api/state", headers=gate).json()["scans"]
     assert [s["ok"] for s in scans] == [False, True]
     assert admitted() == before + 1
@@ -154,24 +167,109 @@ def test_a_pass_admits_once(client):
     assert client.post(f"/api/bookings/{booking['id']}/cancel", headers=headers).status_code == 409
 
 
-def test_forged_wrong_day_unknown_and_cancelled_passes_are_refused(client):
+def test_a_pass_works_only_at_its_own_time(client, clock_at):
+    clock_at(9, 0)
+    headers = pilgrim(client)
+    booking = pass_for(client, headers, hour=14)  # gate opens at 1:00 PM and closes at 4:30 PM
+    for hour, minute, reason in [(9, 0, "early"), (12, 59, "early"), (16, 31, "late"), (23, 0, "late")]:
+        clock_at(hour, minute)
+        reply = check(client, staff(client), booking["qr"])
+        assert (reply["ok"], reply["reason"]) == (False, reason), (hour, minute, reply)
+    assert reply["params"]["hour"] == 14
+    clock_at(13, 0)
+    assert check(client, staff(client), booking["qr"])["reason"] == "admit"
+
+
+def test_the_last_slot_of_the_day_stays_open_past_midnight(client, clock_at):
+    clock_at(21, 30)
+    headers = pilgrim(client)
+    booking = pass_for(client, headers, hour=22)
+    clock_at(0, 20, days=1)
+    assert check(client, staff(client), booking["qr"])["reason"] == "admit"
+
+
+def test_a_typed_code_needs_the_photo_id_checked(client, clock_at):
+    clock_at(10, 15)
+    booking = pass_for(client, pilgrim(client, device="visitor-one"))
+    gate = staff(client, device="visitor-one")
+    # in the demo, someone else's browser does not get to read the name
+    assert check(client, staff(client), booking["code"])["params"]["name"] == "S•••"
+    first = check(client, gate, booking["code"].lower())
+    assert first["ok"] is False and first["reason"] == "check_id" and first["params"]["name"] == "Sita"
+    assert first["booking"]["status"] == "booked"
+    assert client.get("/api/state", headers=gate).json()["scans"] == []  # nothing happened yet
+    second = check(client, gate, booking["code"], confirmed=True)
+    assert second["ok"] is True and "Typed code" in second["note"]
+
+
+def test_forged_old_unknown_and_cancelled_passes_are_refused(client, clock_at):
+    clock_at(10, 15)
     headers = pilgrim(client)
     gate = staff(client)
-
-    def scan(code: str) -> dict:
-        return client.post("/api/gate/verify", json={"code": code}, headers=gate).json()
-
     tomorrow = book(client, headers).json()["booking"]
-    assert "not today" in scan(tomorrow["code"])["note"]
+    assert check(client, gate, tomorrow["qr"])["reason"] == "early"
 
-    booking = today_pass(client, pilgrim(client, "9222222222"))
-    forged = scan(f"TTDSQ|{booking['code']}|AAAAAAAAAAAAAAAA")
-    assert forged["ok"] is False and "not issued" in forged["note"] and forged["booking"] is None
-    assert scan("TTDSQ|only-two")["ok"] is False
-    assert scan("TTD-NOSUCH")["ok"] is False
+    booking = pass_for(client, pilgrim(client, "9222222222"))
+    body, signature = booking["qr"].rsplit(":", 1)
+    swapped = "A" if signature[0] != "A" else "B"
+    for code, reason in [
+        (f"{body}:{swapped}{signature[1:]}", "forged"),
+        (f"{body.replace(':10:1:', ':12:1:')}:{signature}", "forged"),  # the time was altered
+        (f"{body}:{'A' * 103}", "forged"),
+        (f"TTDSQ|{booking['code']}|AAAAAAAAAAAAAAAA", "old_code"),
+        ("TTDSQ2:only:two", "unreadable"),
+        ("TTD-NOSUCH", "unknown"),
+    ]:
+        reply = check(client, gate, code)
+        assert (reply["ok"], reply["reason"], reply["booking"]) == (False, reason, None), code
 
     client.post(f"/api/bookings/{tomorrow['id']}/cancel", headers=headers)
-    assert "cancelled" in scan(tomorrow["code"])["note"]
+    assert check(client, gate, tomorrow["qr"])["reason"] == "cancelled"
+
+
+def test_the_gate_key_checks_signatures_and_holds_no_names(client, clock_at):
+    clock_at(10, 15)
+    booking = pass_for(client, pilgrim(client, "9222222222", "Meenakshi"))
+    gate = staff(client)
+    before = client.get("/api/gate/key", headers=gate).json()
+    assert booking["code"] not in before["used"]
+
+    body, signature = booking["qr"].rsplit(":", 1)
+    raw = base64.b32decode(signature + "=" * (-len(signature) % 8))
+    public = serialization.load_der_public_key(base64.b64decode(before["publicKey"]))
+    der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+    public.verify(der, body.encode(), ec.ECDSA(hashes.SHA256()))  # raises if it does not match
+
+    check(client, gate, booking["qr"])
+    after = client.get("/api/gate/key", headers=gate)
+    assert booking["code"] in after.json()["used"]
+    assert "Meenakshi" not in after.text and "9222222222" not in after.text
+    assert client.get("/api/gate/key", headers=pilgrim(client)).status_code == 403
+
+
+def test_offline_checks_are_recorded_and_a_double_entry_is_flagged(client, clock_at):
+    clock_at(10, 15)
+    booking = pass_for(client, pilgrim(client))
+    gate = staff(client)
+    offline_at = clock.now_ms()
+    clock_at(11, 0)
+    reported = check(client, gate, booking["qr"], offlineAt=offline_at)
+    assert reported["ok"] is True and "offline" in reported["note"]
+    assert reported["booking"]["journeyStart"] == offline_at
+    again = check(client, gate, booking["qr"], offlineAt=offline_at)  # the first answer was lost
+    assert again["ok"] is True
+    with client.app.state.sessions() as db:
+        assert len(db.scalars(select(Scan).where(Scan.code == booking["code"])).all()) == 1
+
+    # a second phone let the same pass in while it had no network
+    second = check(client, gate, booking["qr"], offlineAt=offline_at + 60_000)
+    assert second["ok"] is False and second["reason"] == "conflict"
+    alerts = client.get("/api/state", headers=admin(client)).json()["alerts"]
+    assert any(a.get("code") == "gate_conflict" and a.get("subject") == booking["code"] for a in alerts)
+
+    for bad in (offline_at - 30 * 3_600_000, offline_at + 3 * 3_600_000):
+        reply = client.post("/api/gate/verify", json={"code": booking["qr"], "offlineAt": bad}, headers=gate)
+        assert reply.status_code == 400
 
 
 def test_cancelling_a_sample_record_frees_no_places(client):
@@ -188,8 +286,8 @@ def test_cancelling_a_sample_record_frees_no_places(client):
 
 
 def test_admin_can_cancel_and_it_is_written_down(client):
-    booking = book(client, pilgrim(client)).json()["booking"]
-    control = admin(client)
+    booking = book(client, pilgrim(client, device="visitor-one")).json()["booking"]
+    control = admin(client, device="visitor-one")
     assert client.post(f"/api/bookings/{booking['id']}/cancel", headers=control).status_code == 200
     audit = client.get("/api/state", headers=control).json()["audit"]
     assert audit[0]["action"] == "Cancelled a booking" and audit[0]["detail"] == booking["code"]

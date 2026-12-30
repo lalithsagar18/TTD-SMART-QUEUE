@@ -2,9 +2,12 @@ import { useMemo } from 'react';
 import { ApiError } from './api';
 import { usePrefs } from './store';
 import type { Lang } from './types';
+import { parseKey } from './sim';
+import { WORK } from './words-work';
 
 /** key: [English, Telugu, Hindi] */
 const S = {
+  ...WORK,
   appName: ['TTD Smart Queue', 'TTD స్మార్ట్ క్యూ', 'TTD स्मार्ट कतार'],
   tagline: ['Seven hills, one calm queue', 'ఏడు కొండలు, ఒకే ప్రశాంత క్యూ', 'सात पहाड़ियाँ, एक शांत कतार'],
   notOfficial: ['Concept demo. Not an official TTD service.', 'ఇది నమూనా డెమో మాత్రమే. TTD అధికారిక సేవ కాదు.', 'यह केवल डेमो है। टीटीडी की आधिकारिक सेवा नहीं।'],
@@ -77,6 +80,13 @@ const S = {
   waitTimes: ['Waiting times right now', 'ప్రస్తుతం వేచి సమయాలు', 'अभी का प्रतीक्षा समय'],
   announcements: ['Announcements', 'ప్రకటనలు', 'घोषणाएँ'],
   listen: ['Read aloud', 'చదివి వినిపించు', 'पढ़कर सुनाएँ'],
+  // ready-made announcements; the English matches the server's (app/messages.py)
+  pre_water: ['Free water and buttermilk are available in every compartment.', 'ప్రతి కంపార్ట్‌మెంట్‌లో ఉచితంగా తాగునీరు, మజ్జిగ అందుబాటులో ఉన్నాయి.', 'हर कम्पार्टमेंट में मुफ़्त पानी और छाछ उपलब्ध है।'],
+  pre_children: ['Please keep your children close to you.', 'దయచేసి మీ పిల్లలను మీ దగ్గరే ఉంచుకోండి.', 'कृपया अपने बच्चों को अपने पास रखें।'],
+  pre_compartments: ['Compartment gates open in ten minutes.', 'పది నిమిషాల్లో కంపార్ట్‌మెంట్ గేట్లు తెరుచుకుంటాయి.', 'दस मिनट में कम्पार्टमेंट के गेट खुलेंगे।'],
+  pre_dress: ['Please wear traditional dress for Special Entry Darshan.', 'ప్రత్యేక ప్రవేశ దర్శనానికి సంప్రదాయ దుస్తులు ధరించండి.', 'विशेष प्रवेश दर्शन के लिए पारंपरिक पोशाक पहनें।'],
+  pre_wheelchair: ['Wheelchairs are available for elderly pilgrims. Ask any volunteer.', 'వృద్ధ భక్తులకు వీల్‌చైర్లు అందుబాటులో ఉన్నాయి. ఏ సేవకుడినైనా అడగండి.', 'बुज़ुर्ग श्रद्धालुओं के लिए व्हीलचेयर उपलब्ध हैं। किसी भी स्वयंसेवक से पूछें।'],
+  pre_patience: ['Thank you for your patience. The line is moving.', 'మీ ఓర్పుకు ధన్యవాదాలు. క్యూ కదులుతోంది.', 'आपके धैर्य के लिए धन्यवाद। कतार आगे बढ़ रही है।'],
 
   st0: ['Pass issued', 'పాస్ జారీ', 'पास जारी'],
   st1: ['At the gate', 'గేట్ వద్ద', 'गेट पर'],
@@ -284,6 +294,28 @@ export const formatDay = (lang: Lang, d: Date) =>
 export const formatHour = (lang: Lang, hour: number) =>
   new Intl.DateTimeFormat(LOCALE[lang], { hour: 'numeric' }).format(new Date(2000, 0, 1, hour));
 export const formatNumber = (n: number) => new Intl.NumberFormat('en-IN').format(Math.round(n));
+
+export const PRESETS = ['water', 'children', 'compartments', 'dress', 'wheelchair', 'patience'] as const;
+
+/** An announcement in the reader's language, when it is a ready-made one or comes translated. */
+export function announcementText(lang: Lang, a: { text: string; preset?: string; te?: string; hi?: string }) {
+  if (a.preset && `pre_${a.preset}` in S) return translate(lang, `pre_${a.preset}` as Key);
+  return (lang === 'te' && a.te) || (lang === 'hi' && a.hi) || a.text;
+}
+
+/** The gate's answer in the reader's language. `note` is the server's English, used if the reason is new. */
+export function gateText(lang: Lang, reason: string | null | undefined, params: Record<string, string | number | boolean> = {}, note = '') {
+  const key = `why_${reason}` as Key;
+  if (!reason || !(key in S)) return note;
+  const vars: Record<string, string | number> = {};
+  for (const [name, value] of Object.entries(params)) if (typeof value !== 'boolean') vars[name] = value;
+  if (typeof params.date === 'string') vars.when = `${formatDay(lang, parseKey(params.date))}, ${formatHour(lang, Number(params.hour))}`;
+  if (params.opens) vars.opens = formatTime(lang, Number(params.opens));
+  if (params.closes) vars.closes = formatTime(lang, Number(params.closes));
+  if (params.why) vars.why = String(params.why);
+  const extra = [params.typed && reason === 'admit' ? translate(lang, 'gate_typedNote') : '', params.offline ? translate(lang, 'gate_offlineNote') : ''];
+  return [translate(lang, key, vars), ...extra].filter(Boolean).join(' ');
+}
 
 export function useT() {
   const { lang } = usePrefs();

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import dataclass
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from . import clock
+from . import clock, rules
 from .config import Config
 from .models import (
     Account,
@@ -18,16 +19,53 @@ from .models import (
     BookingPerson,
     FamilyMember,
     Feedback,
+    LoginSession,
     QueueSettings,
     Scan,
     StaffDuty,
 )
 from .rules import COMPARTMENTS
-from .security import qr_value
-from .seed import DEMO_ADMIN, DEMO_STAFF
+from .security import family_key, qr_value
+from .seed import DEMO_ADMIN, DEMO_NAMES, DEMO_STAFF
 
 SAMPLE_OWNER = "sample"
 INSIDE_MS = 6 * 3_600_000  # nobody is scanned on the way out, so a pilgrim counts as inside for six hours
+ADMIN_BOOKINGS = 200  # the control room's list; older ones are found by searching
+HIDDEN_CODE = "TTD-••••••"
+
+
+def short_name(name: str) -> str:
+    return name if name in DEMO_NAMES else f"{name[:1]}•••"
+
+
+@dataclass(frozen=True)
+class Viewer:
+    """Who is looking at other people's records.
+
+    In the demo anyone can open the control room, so what one visitor types is kept from the others:
+    their names are shortened, their codes hidden and their messages shown only in their own browser.
+    """
+
+    demo: bool = False
+    device: str | None = None
+    accounts: frozenset = frozenset()  # the accounts this browser has signed in to
+
+    def wrote(self, device: str | None) -> bool:
+        """Whether free text saved from `device` may be shown. Sample records have no device."""
+        return not self.demo or device is None or device == self.device
+
+    def stranger(self, account_id: str | None) -> bool:
+        """Whether a record belongs to another visitor of the demo."""
+        return self.demo and account_id is not None and account_id not in self.accounts
+
+
+def viewer_for(db: Session, config: Config, account: Account | None, device: str | None) -> Viewer:
+    if not config.demo_mode:
+        return Viewer()
+    accounts = set(db.scalars(select(LoginSession.account_id).where(LoginSession.device == device))) if device else set()
+    if account:
+        accounts.add(account.id)  # one's own records are never hidden
+    return Viewer(True, device, frozenset(accounts))
 
 
 def shown_status(booking: Booking, today: dt.date) -> str:
@@ -41,42 +79,112 @@ def shown_status(booking: Booking, today: dt.date) -> str:
 
 
 def user_json(account: Account) -> dict:
-    return {"role": account.role, "name": account.name, "id": account.mobile or account.login_id}
+    # pilgrims are known by an id that says nothing about them, so a number never travels with a pass
+    data = {
+        "role": account.role,
+        "name": account.name,
+        "id": account.id if account.role == "pilgrim" else account.login_id,
+    }
+    if account.mobile:
+        data["mobile"] = account.mobile  # only ever sent to its owner
+    return data
 
 
-def booking_json(booking: Booking, secret: str, today: dt.date | None = None) -> dict:
+def booking_json(
+    booking: Booking,
+    secret: str,
+    today: dt.date | None = None,
+    *,
+    with_qr: bool = True,
+    viewer: Viewer = Viewer(),
+) -> dict:
+    stranger = viewer.stranger(booking.account_id)
     data = {
         "id": booking.id,
-        "code": booking.code,
-        "owner": booking.account.mobile if booking.account else SAMPLE_OWNER,
+        "code": HIDDEN_CODE if stranger else booking.code,
+        "owner": booking.account_id or SAMPLE_OWNER,
         "type": booking.type,
         "date": booking.date.isoformat(),
         "hour": booking.hour,
-        "people": [{"name": p.name, "age": p.age, "gender": p.gender} for p in booking.people],
+        "people": [
+            {"name": short_name(p.name) if stranger else p.name, "age": p.age, "gender": p.gender} for p in booking.people
+        ],
         "amount": booking.amount,
         "status": shown_status(booking, today or clock.today()),
         "createdAt": booking.created_at,
         "compartment": booking.compartment,
-        "qr": qr_value(secret, booking.code),
     }
+    if with_qr and not stranger:  # the QR is the pass itself, so only those who must show or test it get it
+        data["qr"] = qr_value(secret, booking.code, booking.date, booking.hour, len(booking.people), booking.compartment)
     if booking.journey_start:
         data["journeyStart"] = booking.journey_start
         data["journeySpeed"] = booking.journey_speed
     return data
 
 
-def alert_json(alert: Alert) -> dict:
+def alert_json(alert: Alert, viewer: Viewer = Viewer()) -> dict:
+    title, subject = alert.title, alert.subject
+    if subject and not viewer.wrote(alert.device):
+        title, subject = title.replace(subject, short_name(subject)), short_name(subject)
     data = {
         "id": alert.id,
         "level": alert.level,
-        "title": alert.title,
+        "title": title,
         "zone": alert.zone,
         "createdAt": alert.created_at,
         "status": alert.status,
         "source": alert.source,
     }
+    if alert.code:
+        data["code"] = alert.code
+    if subject:
+        data["subject"] = subject
     if alert.assignee:
         data["assignee"] = alert.assignee
+    return data
+
+
+def announcement_json(a: Announcement) -> dict:
+    data = {"id": a.id, "text": a.text, "createdAt": a.created_at}
+    if a.preset:
+        data["preset"] = a.preset
+    if a.text_te:
+        data["te"] = a.text_te
+    if a.text_hi:
+        data["hi"] = a.text_hi
+    return data
+
+
+def scan_json(scan: Scan, viewer: Viewer = Viewer()) -> dict:
+    note, params = scan.note, dict(scan.params or {})
+    name = params.get("name")
+    if name and viewer.demo:
+        params["name"] = short_name(name)
+        note = note.replace(name, params["name"])
+    return {
+        "id": scan.id,
+        "code": scan.code,
+        "at": scan.at,
+        "ok": scan.ok,
+        "note": note,
+        "gate": scan.gate,
+        "reason": scan.reason,
+        "params": params,
+    }
+
+
+def family_json(member: FamilyMember, secret: str) -> dict:
+    data = {
+        "id": member.id,
+        "owner": member.account_id,
+        "name": member.name,
+        "relation": member.relation,
+        "zone": member.zone,
+        "missing": member.missing,
+        "link": family_key(secret, member.id),
+    }
+    if member.seen_at:
+        data["seenAt"] = member.seen_at
     return data
 
 
@@ -128,17 +236,18 @@ def config_json(config: Config) -> dict:
     return data
 
 
-def snapshot(db: Session, config: Config, account: Account | None) -> dict:
+def snapshot(db: Session, config: Config, account: Account | None, device: str | None = None) -> dict:
     today = clock.today()
     secret = config.secret_key
     role = account.role if account else None
-    announcements = db.scalars(select(Announcement).order_by(Announcement.created_at.desc()).limit(30))
+    viewer = viewer_for(db, config, account, device)
+    announcements = db.scalars(select(Announcement).order_by(Announcement.created_at.desc()).limit(60))
     data: dict = {
         "serverTime": clock.now_ms(),
         "config": config_json(config),
         "me": user_json(account) if account else None,
         "settings": settings_json(db),
-        "announcements": [{"id": a.id, "text": a.text, "createdAt": a.created_at} for a in announcements],
+        "announcements": [announcement_json(a) for a in announcements if a.preset or viewer.wrote(a.device)][:30],
         "bookings": [],
         "alerts": [],
         "scans": [],
@@ -148,12 +257,12 @@ def snapshot(db: Session, config: Config, account: Account | None) -> dict:
         "audit": [],
     }
 
-    def passes(query) -> list[dict]:
-        return [booking_json(b, secret, today) for b in db.scalars(query)]
+    def passes(query, **how) -> list[dict]:
+        return [booking_json(b, secret, today, viewer=viewer, **how) for b in db.scalars(query)]
 
     def scans() -> list[dict]:
         rows = db.scalars(select(Scan).order_by(Scan.at.desc()).limit(60))
-        return [{"id": s.id, "code": s.code, "at": s.at, "ok": s.ok, "note": s.note, "gate": s.gate} for s in rows]
+        return [scan_json(s, viewer) for s in rows]
 
     newest = (Booking.created_at.desc(), Booking.date.desc())
 
@@ -162,26 +271,43 @@ def snapshot(db: Session, config: Config, account: Account | None) -> dict:
         members = db.scalars(
             select(FamilyMember).where(FamilyMember.account_id == account.id).order_by(FamilyMember.created_at)
         )
-        data["family"] = [
-            {"id": m.id, "owner": account.mobile, "name": m.name, "relation": m.relation, "zone": m.zone, "missing": m.missing}
-            for m in members
-        ]
+        data["family"] = [family_json(m, secret) for m in members]
     elif role == "staff":
         data["scans"] = scans()
-        if config.demo_mode:  # lets a demo scan a pass without typing it; real staff see only what they scan
-            due = select(Booking).where(Booking.date == today, Booking.status == "booked").order_by(*newest).limit(8)
-            data["bookings"] = passes(due)
+        if config.demo_mode:  # lets a demo scan a pass without printing it; real staff see only what they scan
+            open_now = select(Booking).where(Booking.date == today, Booking.status == "booked")
+            slot = rules.due_slot(clock.now_ist())
+            if slot is not None:
+                open_now = open_now.where(Booking.hour == slot)
+            mine = passes(open_now.where(Booking.account_id.in_(viewer.accounts)).order_by(*newest).limit(3))
+            samples = passes(open_now.where(Booking.account_id.is_(None)).order_by(*newest).limit(5))
+            data["bookings"] = mine + samples
     elif role == "admin":
-        data["bookings"] = passes(select(Booking).order_by(*newest).limit(1000))
+        query = select(Booking).order_by(*newest).limit(ADMIN_BOOKINGS)
+        data["bookings"] = passes(query, with_qr=False)
+        data["bookingsTotal"] = db.scalar(select(func.count()).select_from(Booking))
         data["scans"] = scans()
-        data["alerts"] = [alert_json(a) for a in db.scalars(select(Alert).order_by(Alert.created_at.desc()).limit(60))]
+        alerts = db.scalars(select(Alert).order_by(Alert.created_at.desc()).limit(120))
+        # another visitor's own wording is left out; alerts the system words are shown with names shortened
+        data["alerts"] = [alert_json(a, viewer) for a in alerts if a.code or viewer.wrote(a.device)][:60]
         duties = db.scalars(select(StaffDuty).order_by(StaffDuty.position))
         data["staff"] = [{"id": s.id, "name": s.name, "duty": s.duty, "zone": s.zone, "onDuty": s.on_duty} for s in duties]
         replies = db.scalars(select(Feedback).order_by(Feedback.created_at.desc()).limit(100))
         data["feedback"] = [
-            {"id": f.id, "owner": "", "rating": f.rating, "tags": f.tags, "comment": f.comment, "createdAt": f.created_at}
+            {
+                "id": f.id,
+                "owner": "",
+                "rating": f.rating,
+                "tags": f.tags,
+                "comment": "" if viewer.stranger(f.account_id) else f.comment,
+                "createdAt": f.created_at,
+            }
             for f in replies
         ]
-        changes = db.scalars(select(AuditEntry).order_by(AuditEntry.id.desc()).limit(40))
-        data["audit"] = [{"id": str(c.id), "at": c.at, "actor": c.actor, "action": c.action, "detail": c.detail} for c in changes]
+        changes = db.scalars(select(AuditEntry).order_by(AuditEntry.id.desc()).limit(120))
+        data["audit"] = [
+            {"id": str(c.id), "at": c.at, "actor": c.actor, "action": c.action, "detail": c.detail}
+            for c in changes
+            if viewer.wrote(c.device)
+        ][:40]
     return data

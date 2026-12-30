@@ -3,7 +3,7 @@
  * and loads it again when the server says something changed.
  */
 import { toast } from '../components/ui';
-import { ApiError, api } from './api';
+import { ApiError, api, apiIfChanged } from './api';
 import { translate } from './i18n';
 import { db, meta, prefs, session, type Meta } from './store';
 import type { DB, Session } from './types';
@@ -24,12 +24,21 @@ export function applyState({ serverTime, config, me: _me, bookings, ...rest }: S
 }
 
 let newest = 0;
+/** What is on screen now: whose it is, and the server's tag for it. */
+let shown = { token: undefined as string | undefined, etag: '' };
+
 export async function refresh(): Promise<void> {
   const ticket = ++newest;
   const token = session.get()?.token;
   try {
-    const state = await fetchState(token);
-    if (ticket === newest) applyState(state);
+    const reply = await apiIfChanged<ServerState>('/state', shown.token === token ? shown.etag : '', token);
+    if (ticket !== newest) return;
+    if (reply) {
+      shown = { token, etag: reply.etag };
+      applyState(reply.data);
+    } else if (meta.get().offline) {
+      meta.set((m) => ({ ...m, offline: false }));
+    }
   } catch (error) {
     if (ticket !== newest) return;
     if (error instanceof ApiError && error.status === 401 && token) return endSession(token);

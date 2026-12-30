@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import clock, rules
 from ..config import Config
-from ..deps import get_config, get_db, require
+from ..deps import device_of, get_config, get_db, notify, require
 from ..errors import ApiError
 from ..models import Account, Alert, Booking, FamilyMember, Feedback
-from ..schemas import BookingIn, FeedbackIn, JourneyIn, MemberIn, MissingIn, SosIn
-from ..state import booking_json
+from ..schemas import BookingIn, FeedbackIn, JourneyIn, MemberIn, MemberZoneIn, MissingIn, SosIn
+from ..state import booking_json, viewer_for
 from .admin import audit
 
 router = APIRouter(prefix="/api", tags=["pilgrim"])
@@ -20,6 +20,7 @@ pilgrim = require("pilgrim")
 
 DEMO_SPEED = 90
 FAMILY_LIMIT = 10
+SOS_CODES = {"Medical": "sos_medical", "Lost person": "sos_lost", "Safety": "sos_safety"}
 
 
 def _own_booking(db: Session, booking_id: str, account: Account) -> Booking:
@@ -38,12 +39,7 @@ def _own_member(db: Session, member_id: str, account: Account) -> FamilyMember:
 
 
 def _changed(tasks: BackgroundTasks, request: Request, account: Account | None = None, everyone: bool = False) -> None:
-    tasks.add_task(
-        request.app.state.hub.ping,
-        everyone=everyone,
-        roles=("admin", "staff"),
-        account_id=account.id if account else None,
-    )
+    notify(request, tasks, everyone=everyone, roles=("admin", "staff"), account_id=account.id if account else None)
 
 
 @router.post("/bookings", status_code=201)
@@ -55,7 +51,7 @@ def book(
     db: Session = Depends(get_db),
     config: Config = Depends(get_config),
 ):
-    request.app.state.limiter.hit(f"book:{account.id}", 20, 3600)
+    request.app.state.limiter.hit(db, f"book:{account.id}", 20, 3600)
     booking = rules.create_booking(db, account, body.type, body.date, body.hour, [p.model_dump() for p in body.people])
     _changed(tasks, request, account)
     return {"booking": booking_json(booking, config.secret_key)}
@@ -68,13 +64,16 @@ def cancel(
     tasks: BackgroundTasks,
     account: Account = Depends(require("pilgrim", "admin")),
     db: Session = Depends(get_db),
+    config: Config = Depends(get_config),
 ):
     booking = _own_booking(db, booking_id, account)
     if booking.date < clock.today():
         raise ApiError(409, "not_cancellable", "Only a pass that has not been used can be cancelled.")
     owner = booking.account
     if account.role == "admin":
-        audit(db, account, "Cancelled a booking", booking.code)
+        if viewer_for(db, config, account, device_of(request)).stranger(booking.account_id):
+            raise ApiError(403, "forbidden", "In the demo you cannot cancel another visitor's pass.")
+        audit(db, account, "Cancelled a booking", booking.code, device_of(request))
     rules.cancel_booking(db, booking)
     _changed(tasks, request, owner)
     return {"ok": True}
@@ -116,12 +115,31 @@ def add_member(
     account: Account = Depends(pilgrim),
     db: Session = Depends(get_db),
 ):
+    # hold the account's row while counting, so requests sent together cannot go past the limit
+    db.execute(update(Account).where(Account.id == account.id).values(name=Account.name))
     count = db.scalar(select(func.count()).select_from(FamilyMember).where(FamilyMember.account_id == account.id))
     if count >= FAMILY_LIMIT:
+        db.rollback()
         raise ApiError(409, "family_full", f"You can add up to {FAMILY_LIMIT} family members.")
     db.add(FamilyMember(account_id=account.id, name=body.name, relation=body.relation, zone=body.zone))
     db.commit()
-    tasks.add_task(request.app.state.hub.ping, account_id=account.id)
+    notify(request, tasks, account_id=account.id)
+    return {"ok": True}
+
+
+@router.post("/family/{member_id}/zone")
+def move_member(
+    member_id: str,
+    body: MemberZoneIn,
+    request: Request,
+    tasks: BackgroundTasks,
+    account: Account = Depends(pilgrim),
+    db: Session = Depends(get_db),
+):
+    member = _own_member(db, member_id, account)
+    member.zone, member.seen_at = body.zone, clock.now_ms()
+    db.commit()
+    notify(request, tasks, account_id=account.id)
     return {"ok": True}
 
 
@@ -135,7 +153,7 @@ def remove_member(
 ):
     db.delete(_own_member(db, member_id, account))
     db.commit()
-    tasks.add_task(request.app.state.hub.ping, account_id=account.id)
+    notify(request, tasks, account_id=account.id)
     return {"ok": True}
 
 
@@ -150,9 +168,18 @@ def set_missing(
 ):
     member = _own_member(db, member_id, account)
     if body.missing and not member.missing:  # pressing twice must not raise two alerts
-        request.app.state.limiter.hit(f"sos:{account.id}", 8, 600)
-        title = f"Missing family member: {member.name} ({member.relation or 'relative'})"
-        db.add(Alert(level="critical", title=title[:160], zone=member.zone, source="pilgrim"))
+        request.app.state.limiter.hit(db, f"sos:{account.id}", 8, 600)
+        db.add(
+            Alert(
+                level="critical",
+                title=f"Missing family member: {member.name} ({member.relation or 'relative'})"[:160],
+                zone=member.zone,
+                source="pilgrim",
+                code="missing",
+                subject=member.name,
+                device=device_of(request),
+            )
+        )
     member.missing = body.missing
     db.commit()
     _changed(tasks, request, account)
@@ -167,10 +194,19 @@ def sos(
     account: Account = Depends(pilgrim),
     db: Session = Depends(get_db),
 ):
-    request.app.state.limiter.hit(f"sos:{account.id}", 8, 600)
+    request.app.state.limiter.hit(db, f"sos:{account.id}", 8, 600)
     # the name comes from the account, so nobody can raise an alert in another person's name
-    title = f"{body.kind}: help requested by {account.name}"
-    db.add(Alert(level="critical", title=title[:160], zone=body.zone, source="pilgrim"))
+    db.add(
+        Alert(
+            level="critical",
+            title=f"{body.kind}: help requested by {account.name}"[:160],
+            zone=body.zone,
+            source="pilgrim",
+            code=SOS_CODES[body.kind],
+            subject=account.name,
+            device=device_of(request),
+        )
+    )
     db.commit()
     _changed(tasks, request, account)
     return {"ok": True}
@@ -184,8 +220,8 @@ def feedback(
     account: Account = Depends(pilgrim),
     db: Session = Depends(get_db),
 ):
-    request.app.state.limiter.hit(f"feedback:{account.id}", 5, 3600)
+    request.app.state.limiter.hit(db, f"feedback:{account.id}", 5, 3600)
     db.add(Feedback(account_id=account.id, rating=body.rating, tags=body.tags, comment=body.comment))
     db.commit()
-    tasks.add_task(request.app.state.hub.ping, roles=("admin",))
+    notify(request, tasks, roles=("admin",))
     return {"ok": True}

@@ -2,26 +2,30 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import Config
-from ..deps import get_config, get_db, require
+from ..deps import client_ip, device_of, get_config, get_db, notify, require
 from ..errors import ApiError
-from ..models import Account, Alert, Announcement, AuditEntry, QueueSettings, StaffDuty
+from ..messages import PRESETS
+from ..models import Account, Alert, Announcement, AuditEntry, Booking, BookingPerson, QueueSettings, StaffDuty
 from ..schemas import AlertIn, AlertPatch, AnnouncementIn, SettingsPatch, TeamPatch
-from ..seed import DEFAULT_SHARES, reset_demo
+from ..seed import DEFAULT_SHARES, NORMAL_SETTINGS, reset_demo
+from ..state import booking_json, viewer_for
 
 router = APIRouter(prefix="/api/admin", tags=["control room"])
 admin = require("admin")
+PAGE = 50
 
 
-def audit(db: Session, account: Account, action: str, detail: str = "") -> None:
-    db.add(AuditEntry(actor=account.login_id or account.name, action=action, detail=detail[:300]))
+def audit(db: Session, account: Account, action: str, detail: str = "", device: str | None = None) -> None:
+    db.add(AuditEntry(actor=account.login_id or account.name, action=action, detail=detail[:300], device=device))
 
 
 def _changed(tasks: BackgroundTasks, request: Request, everyone: bool = False) -> None:
-    tasks.add_task(request.app.state.hub.ping, everyone=everyone, roles=("admin", "staff"))
+    notify(request, tasks, everyone=everyone, roles=("admin", "staff"))
 
 
 # the screen's name for each setting: (column, words for the log)
@@ -60,7 +64,7 @@ def change_settings(
             changes.append(f"{label}: {_shown(before)} to {_shown(value)}")
             setattr(row, column, value)
     if changes:
-        audit(db, account, "Changed queue settings", "; ".join(changes))
+        audit(db, account, "Changed queue settings", "; ".join(changes), device_of(request))
         db.commit()
         _changed(tasks, request, everyone=True)
     return {"ok": True}
@@ -74,9 +78,10 @@ def normal_settings(
     db: Session = Depends(get_db),
 ):
     row = db.get(QueueSettings, 1)
-    row.gates_open, row.throughput, row.arrivals, row.festival = 3, 4000, 3700, False
+    for column, value in NORMAL_SETTINGS.items():
+        setattr(row, column, value)
     row.shares = dict(DEFAULT_SHARES)
-    audit(db, account, "Restored normal settings")
+    audit(db, account, "Restored normal settings", device=device_of(request))
     db.commit()
     _changed(tasks, request, everyone=True)
     return {"ok": True}
@@ -90,8 +95,9 @@ def raise_alert(
     account: Account = Depends(admin),
     db: Session = Depends(get_db),
 ):
-    db.add(Alert(level=body.level, title=body.title, zone=body.zone, source="staff"))
-    audit(db, account, "Raised an alert", body.title)
+    device = device_of(request)
+    db.add(Alert(level=body.level, title=body.title, zone=body.zone, source="staff", device=device))
+    audit(db, account, "Raised an alert", body.title, device)
     db.commit()
     _changed(tasks, request)
     return {"ok": True}
@@ -113,7 +119,9 @@ def change_alert(
         alert.status = body.status
     if "assignee" in body.model_fields_set:
         alert.assignee = body.assignee or None
-    audit(db, account, "Updated an alert", f"{alert.title}: {alert.status}" + (f", {alert.assignee}" if alert.assignee else ""))
+    detail = f"{alert.title}: {alert.status}" + (f", {alert.assignee}" if alert.assignee else "")
+    # the title may hold a visitor's words or name, so the log keeps to that visitor too
+    audit(db, account, "Updated an alert", detail, alert.device or device_of(request))
     db.commit()
     _changed(tasks, request)
     return {"ok": True}
@@ -126,9 +134,14 @@ def announce(
     tasks: BackgroundTasks,
     account: Account = Depends(admin),
     db: Session = Depends(get_db),
+    config: Config = Depends(get_config),
 ):
-    db.add(Announcement(text=body.text))
-    audit(db, account, "Sent an announcement", body.text)
+    if config.demo_mode:
+        request.app.state.limiter.hit(db, f"announce:{client_ip(request)}", 10, 600)
+    device = device_of(request)
+    text = PRESETS[body.preset] if body.preset else body.text
+    db.add(Announcement(text=text, preset=body.preset, device=None if body.preset else device))
+    audit(db, account, "Sent an announcement", text, None if body.preset else device)
     db.commit()
     _changed(tasks, request, everyone=True)
     return {"ok": True}
@@ -150,10 +163,37 @@ def move_staff(
         duty.zone = body.zone
     if body.onDuty is not None:
         duty.on_duty = body.onDuty
-    audit(db, account, "Changed the team", f"{duty.name}: {duty.zone}, {'on' if duty.on_duty else 'off'} duty")
+    audit(db, account, "Changed the team", f"{duty.name}: {duty.zone}, {'on' if duty.on_duty else 'off'} duty", device_of(request))
     db.commit()
     _changed(tasks, request)
     return {"ok": True}
+
+
+@router.get("/bookings")
+def find_bookings(
+    request: Request,
+    q: str = Query("", max_length=60),
+    status: str = Query("", pattern="^(|booked|checkedIn|completed|cancelled)$"),
+    offset: int = Query(0, ge=0, le=100_000),
+    account: Account = Depends(admin),
+    db: Session = Depends(get_db),
+    config: Config = Depends(get_config),
+):
+    """Search every booking by pass code or name. The live state only carries the newest."""
+    viewer = viewer_for(db, config, account, device_of(request))
+    query = select(Booking)
+    if status:
+        query = query.where(Booking.status == status)
+    term = q.strip()
+    if term:
+        names = select(BookingPerson.booking_id).where(BookingPerson.name.icontains(term, autoescape=True))
+        match = or_(Booking.code.icontains(term, autoescape=True), Booking.id.in_(names))
+        if viewer.demo:  # searching must not reveal what is hidden about other visitors
+            match = match & or_(Booking.account_id.is_(None), Booking.account_id.in_(viewer.accounts))
+        query = query.where(match)
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    rows = db.scalars(query.order_by(Booking.created_at.desc(), Booking.date.desc()).offset(offset).limit(PAGE))
+    return {"total": total, "bookings": [booking_json(b, config.secret_key, with_qr=False, viewer=viewer) for b in rows]}
 
 
 @router.post("/reset")
@@ -166,8 +206,10 @@ def reset(
 ):
     if not config.demo_mode:
         raise ApiError(404, "not_found", "Not found.")
-    actor = account.login_id
-    reset_demo(db, config)
+    # one reset a minute for everyone together: two at once would trip over each other
+    request.app.state.limiter.hit(db, "demo-reset", 1, 60)
+    actor, device = account.login_id, device_of(request)
+    reset_demo(db, config, device)
     db.add(AuditEntry(actor=actor, action="Reset the demo data"))
     db.commit()
     _changed(tasks, request, everyone=True)

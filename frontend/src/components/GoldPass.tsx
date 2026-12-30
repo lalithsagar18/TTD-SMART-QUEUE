@@ -5,7 +5,7 @@ import { parseKey } from '../lib/sim';
 import type { Booking } from '../lib/types';
 import { Namam } from './Art';
 
-export function Qr({ value, className }: { value: string; className?: string }) {
+export function Qr({ value, className, label }: { value: string; className?: string; label?: string }) {
   const { path, size } = useMemo(() => {
     const m = qrMatrix(value);
     let d = '';
@@ -13,7 +13,7 @@ export function Qr({ value, className }: { value: string; className?: string }) 
     return { path: d, size: m.length + 4 };
   }, [value]);
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} className={className} shapeRendering="crispEdges" role="img" aria-label={`QR code for ${value}`}>
+    <svg viewBox={`0 0 ${size} ${size}`} className={className} shapeRendering="crispEdges" role="img" aria-label={label ?? `QR code for ${value}`}>
       <rect width={size} height={size} fill="#fff" />
       <path d={path} fill="#120F36" />
     </svg>
@@ -66,7 +66,7 @@ export function GoldPass({ booking }: { booking: Booking }) {
       </div>
 
       <div className="relative flex items-center gap-4 px-6 py-5">
-        <Qr value={booking.qr} className="h-32 w-32 shrink-0 rounded-lg" />
+        {booking.qr && <Qr value={booking.qr} label={`QR code for pass ${booking.code}`} className="h-32 w-32 shrink-0 rounded-lg" />}
         <div className="min-w-0 text-left">
           <p className="font-display text-xl tracking-wide">{booking.code}</p>
           <p className="mt-1 text-sm font-semibold">{t('pilgrimsCount', { n: booking.people.length })}</p>
