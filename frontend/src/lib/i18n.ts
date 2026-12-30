@@ -171,6 +171,8 @@ const S = {
   ciLost: ['I am lost, help me', 'నేను తప్పిపోయాను, సహాయం చేయండి', 'मैं बिछड़ गया हूँ, मदद करें'],
   ciTold: ['Your family and the volunteers have been told. Stay where you are.', 'మీ కుటుంబానికి, సేవకులకు తెలియజేశాం. మీరున్న చోటే ఉండండి.', 'आपके परिवार और स्वयंसेवकों को बता दिया गया है। वहीं रहें।'],
   ciBad: ['This link no longer works. Ask your family for a new one.', 'ఈ లింక్ ఇక పని చేయదు. కొత్తది పంపమని మీ కుటుంబాన్ని అడగండి.', 'यह लिंक अब काम नहीं करता। परिवार से नया लिंक माँगें।'],
+  thinking: ['Thinking…', 'ఆలోచిస్తున్నాను…', 'सोच रहा हूँ…'],
+  aiAnswer: ['AI answer. Check important details with TTD.', 'AI సమాధానం. ముఖ్యమైన వివరాలు TTDతో నిర్ధారించుకోండి.', 'AI का जवाब। ज़रूरी बातें टीटीडी से पक्की करें।'],
   yesDo: ['Yes, do it', 'అవును, చేయి', 'हाँ, करें'],
   noThanks: ['No', 'వద్దు', 'नहीं'],
 

@@ -120,6 +120,27 @@ class VerifyIn(Body):
     offlineAt: int | None = Field(None, ge=0)  # when a gate phone checked this with no network
 
 
+class Turn(Body):
+    who: Literal["me", "bot"]
+    text: str = Field(min_length=1, max_length=800)
+
+
+class Waits(Body):
+    """The waits shown on the screen, in minutes, so the answer matches what the person sees."""
+
+    ssd: int = Field(ge=0, le=5000)
+    special: int = Field(ge=0, le=5000)
+    divya: int = Field(ge=0, le=5000)
+    priority: int = Field(ge=0, le=5000)
+
+
+class HelperIn(Body):
+    text: str = Field(min_length=1, max_length=300)
+    lang: Literal["en", "te", "hi"] = "en"
+    history: list[Turn] = Field(default_factory=list, max_length=6)
+    waits: Waits | None = None
+
+
 class AlertIn(Body):
     level: Literal["info", "warning", "critical"]
     title: str = Field(min_length=1, max_length=120)

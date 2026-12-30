@@ -14,8 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import clock
-from .api import admin, auth, checkin, pilgrim, staff
+from . import assistant, clock
+from .api import admin, auth, checkin, helper, pilgrim, staff
 from .config import BACKEND_DIR, Config
 from .db import make_engine, setup_lock
 from .deps import device_of, get_config, get_db, optional_account
@@ -72,6 +72,7 @@ def create_app(config: Config) -> FastAPI:
     app.state.sessions = sessions
     app.state.hub = Hub(config.demo_mode)
     app.state.limiter = RateLimiter(postgres=engine.dialect.name == "postgresql")
+    app.state.helper = assistant.make_client() if config.helper_on else None
 
     app.add_middleware(BodyLimit, limit=MAX_BODY)
 
@@ -101,13 +102,13 @@ def create_app(config: Config) -> FastAPI:
         message = f"{field}: {first['msg']}" if field else first["msg"]
         return JSONResponse({"detail": {"code": "invalid", "message": message}}, status_code=422)
 
-    for module in (auth, pilgrim, staff, admin, checkin):
+    for module in (auth, pilgrim, staff, admin, checkin, helper):
         app.include_router(module.router)
 
     @app.get("/api/health", tags=["health"])
     def health(db: Session = Depends(get_db)):
         db.execute(text("SELECT 1"))  # healthy only if the database answers too
-        return {"status": "ok", "demo": config.demo_mode}
+        return {"status": "ok", "demo": config.demo_mode, "helper": app.state.helper is not None}
 
     @app.get("/api/state", tags=["state"])
     def state(

@@ -32,10 +32,21 @@ class Config:
     sms_account: str = ""
     sms_token: str = ""
     sms_sender: str = ""
+    # the AI helper (Claude). Off without a key, and the built-in rules answer instead
+    helper_on: bool = False
+    helper_model: str = "claude-opus-5-6"
+    helper_daily_limit: int = 200  # answers a day, for everyone together
 
 
 def _flag(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _helper_on() -> bool:
+    """HELPER_AI turns it on or off; left unset, it is on when there is a key to use."""
+    if os.getenv("HELPER_AI", "").strip():
+        return _flag("HELPER_AI")
+    return any(os.getenv(name, "").strip() for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"))
 
 
 def database_url_from_env() -> str:
@@ -89,4 +100,7 @@ def load_config() -> Config:
         sms_account=os.getenv("TWILIO_ACCOUNT_SID", "").strip(),
         sms_token=os.getenv("TWILIO_AUTH_TOKEN", "").strip(),
         sms_sender=os.getenv("TWILIO_FROM", "").strip(),
+        helper_on=_helper_on(),
+        helper_model=os.getenv("HELPER_MODEL", "").strip() or "claude-opus-5-6",
+        helper_daily_limit=int(os.getenv("HELPER_DAILY_LIMIT", "").strip() or "200"),
     )

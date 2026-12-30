@@ -18,6 +18,10 @@ export interface Reply {
   sos?: boolean;
   /** a change that waits for a yes; resolves to what was done */
   confirm?: () => Promise<string>;
+  /** a general question the AI may answer better than the line written here */
+  open?: boolean;
+  /** written by the AI, not by the app */
+  ai?: boolean;
 }
 
 type Three = [string, string, string];
@@ -233,7 +237,7 @@ async function askAdmin(text: string): Promise<Reply> {
       : `${formatNumber(stats.inQueue)} pilgrims are counted inside and ${formatNumber(stats.perHour)} were admitted in the last hour.`;
     return { text: `${flow} Sarva Darshan wait is ${wait()}.` };
   }
-  return { text: 'Try "how many pilgrims", "open one more gate", "festival mode on" or "broadcast Water is available at every gate".' };
+  return { text: 'Try "how many pilgrims", "open one more gate", "festival mode on" or "broadcast Water is available at every gate".', open: true };
 }
 
 export async function ask(raw: string): Promise<Reply> {
@@ -348,7 +352,9 @@ export async function ask(raw: string): Promise<Reply> {
   }
 
   const faq = FAQ.find(([re]) => re.test(text));
-  if (faq) return { text: say(...faq[1]), go: faq[2], button: faq[2] ? t('book') : undefined };
+  // a long question usually asks more than one of the short answers below covers
+  const wordy = isQuestion(text) && text.trim().split(/\s+/).length > 6;
+  if (faq) return { text: say(...faq[1]), go: faq[2], button: faq[2] ? t('book') : undefined, open: true };
 
   if (RE.dress.test(text)) {
     return {
@@ -357,6 +363,7 @@ export async function ask(raw: string): Promise<Reply> {
         'సంప్రదాయ దుస్తులు ధరించాలి: పురుషులకు ధోతి లేదా పైజామా, ఉత్తరీయం; స్త్రీలకు చీర, లంగా ఓణీ లేదా దుపట్టాతో చుడీదార్. తాజా నియమాన్ని TTD అధికారిక వెబ్‌సైట్‌లో నిర్ధారించుకోండి.',
         'पारंपरिक पोशाक पहनें: पुरुष धोती या पायजामा और अंगवस्त्र; महिलाएँ साड़ी, हाफ़-साड़ी या दुपट्टे के साथ चूड़ीदार। ताज़ा नियम टीटीडी की आधिकारिक वेबसाइट पर जाँच लें।',
       ),
+      open: true,
     };
   }
 
@@ -367,6 +374,7 @@ export async function ask(raw: string): Promise<Reply> {
         'ఫోన్లు, కెమెరాలు, బ్యాగులు, పాదరక్షలు ఆలయంలోకి అనుమతించబడవు. క్యూ ప్రవేశం వద్ద కౌంటర్లలో ఉంచండి.',
         'फ़ोन, कैमरा, बैग और जूते-चप्पल मंदिर के अंदर नहीं ले जा सकते। कतार के प्रवेश पर काउंटर में जमा करें।',
       ),
+      open: true,
     };
   }
 
@@ -379,14 +387,15 @@ export async function ask(raw: string): Promise<Reply> {
         : say('The temple map shows every place and how busy it is.', 'ఆలయ మ్యాప్‌లో ప్రతి చోటు, అక్కడి రద్దీ కనిపిస్తాయి.', 'मंदिर के नक्शे पर हर जगह और वहाँ की भीड़ दिखती है।'),
       go: place ? `/pilgrim/map?to=${place}` : '/pilgrim/map',
       button: isQuestion(text) ? t('map') : undefined,
+      open: wordy,
     };
   }
 
   if (RE.family.test(text)) {
-    return { text: t('familySub'), go: '/pilgrim/family', button: t('family') };
+    return { text: t('familySub'), go: '/pilgrim/family', button: t('family'), open: wordy };
   }
   if (RE.plan.test(text)) {
-    return { text: t('planSub'), go: '/pilgrim/plan', button: t('plan') };
+    return { text: t('planSub'), go: '/pilgrim/plan', button: t('plan'), open: wordy };
   }
   if (RE.thanks.test(text)) return { text: say('Govinda! Have a peaceful darshan.', 'గోవిందా! మీ దర్శనం ప్రశాంతంగా జరగాలి.', 'गोविंदा! आपका दर्शन मंगलमय हो।') };
   if (RE.help.test(text)) return emergency();
@@ -406,6 +415,7 @@ export async function ask(raw: string): Promise<Reply> {
       'వేచి సమయాలు, బుకింగ్, మీ పాస్, దారి, కుటుంబం, అత్యవసర సహాయం గురించి అడగవచ్చు. "రేపటికి దర్శనం బుక్ చేయి" అని ప్రయత్నించండి.',
       'प्रतीक्षा समय, बुकिंग, पास, रास्ता, परिवार और आपातकाल में मदद कर सकता हूँ। "कल के लिए दर्शन बुक करो" कहकर देखें।',
     ),
+    open: true,
   };
 }
 

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HeartPulse, Mic, Send, ShieldAlert, UserRoundSearch, X } from 'lucide-react';
 import { raiseSOS } from '../lib/actions';
+import { askAI } from '../lib/aiHelper';
 import { ADMIN_EXAMPLES, EXAMPLES, ask, nextBooking, type Reply } from '../lib/assistant';
 import { chime, speak, stopSpeaking } from '../lib/audio';
 import { errorText, translate, useT, type Key } from '../lib/i18n';
@@ -30,6 +31,18 @@ interface Message {
 }
 
 /** Yes or no for a change the helper is about to make. */
+function Thinking() {
+  const { t } = useT();
+  return (
+    <p className="flex w-fit items-center gap-1.5 rounded-2xl rounded-bl-sm bg-raised px-3.5 py-3" role="status">
+      {[0, 0.15, 0.3].map((delay) => (
+        <span key={delay} aria-hidden="true" className="h-2 w-2 animate-bounce rounded-full bg-goldfill" style={{ animationDelay: `${delay}s` }} />
+      ))}
+      <span className="sr-only">{t('thinking')}</span>
+    </p>
+  );
+}
+
 function Confirm({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
   const { t } = useT();
   return (
@@ -72,6 +85,7 @@ export function Companion() {
   const panel = useUI().helper;
   const setPanel = (next: Helper) => setHelper(next);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [thinking, setThinking] = useState(false);
   const me = useSession();
   const { t, lang } = useT();
   const navigate = useNavigate();
@@ -82,8 +96,16 @@ export function Companion() {
 
   /** Ask, record the exchange and carry out what needs no confirmation. */
   const run = async (text: string) => {
+    const earlier = messages.map((m) => ({ who: m.from, text: m.text }));
     setMessages((m) => [...m, { from: 'me', text }]);
-    const reply: Reply = await ask(text).catch((e) => ({ text: errorText(admin ? 'en' : prefs.get().lang, e) }));
+    let reply: Reply = await ask(text).catch((e) => ({ text: errorText(admin ? 'en' : prefs.get().lang, e) }));
+    if (reply.open) {
+      // the app's own line stays if the AI is off, busy or unreachable
+      setThinking(true);
+      const answer = await askAI(text, earlier);
+      setThinking(false);
+      if (answer) reply = { ...reply, text: answer, ai: true };
+    }
     setMessages((m) => [...m, { from: 'bot', text: reply.text, reply }]);
     if (reply.sos) setSOS(true);
     else if (reply.go && !reply.button) navigate(reply.go);
@@ -108,6 +130,7 @@ export function Companion() {
       {panel === 'chat' && (
         <Chat
           messages={messages}
+          thinking={thinking}
           examples={examples}
           admin={admin}
           onSend={async (text) => {
@@ -130,6 +153,7 @@ export function Companion() {
 
 function Chat({
   messages,
+  thinking,
   examples,
   admin,
   onSend,
@@ -139,6 +163,7 @@ function Chat({
   onClose,
 }: {
   messages: Message[];
+  thinking: boolean;
   examples: string[];
   admin: boolean;
   onSend: (text: string) => void;
@@ -154,7 +179,7 @@ function Chat({
   useEffect(() => {
     // braces matter: newer browsers return a promise here, which React would treat as a cleanup
     end.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length]);
+  }, [messages.length, thinking]);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -203,6 +228,7 @@ function Chat({
           <div key={i} className={m.from === 'me' ? 'flex justify-end' : ''}>
             <div className={`max-w-[88%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm ${m.from === 'me' ? 'rounded-br-sm bg-goldfill font-semibold text-ongold' : 'rounded-bl-sm bg-raised'}`}>
               {m.text}
+              {m.reply?.ai && <span className="mt-1.5 block text-xs text-muted">{t('aiAnswer')}</span>}
               {m.reply?.confirm && !m.answered && <Confirm onAnswer={(yes) => onAnswer(m.reply!, yes)} />}
               {m.reply?.button && m.reply.go && (
                 <button type="button" className="btn-line mt-2 !min-h-[2.25rem] w-full text-sm" onClick={() => onOpen(m.reply!.go!)}>
@@ -212,6 +238,7 @@ function Chat({
             </div>
           </div>
         ))}
+        {thinking && <Thinking />}
         <div ref={end} />
       </div>
 
@@ -244,6 +271,7 @@ function Voice({
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState('');
   const [reply, setReply] = useState<Reply | null>(null);
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [typed, setTyped] = useState('');
   const stop = useRef<() => void>(() => {});
@@ -267,7 +295,9 @@ function Voice({
     setHeard(text);
     setProblem('');
     setReply(null);
+    setBusy(true);
     const r = await run(text);
+    setBusy(false);
     setReply(r);
     speak(r.text, admin ? 'en' : prefs.get().lang);
     if (r.sos) onClose();
@@ -325,7 +355,17 @@ function Voice({
       <p className="mt-3 font-semibold text-muted">{listening ? t('listening') : t('tapSpeak')}</p>
       <div aria-live="polite" className="mt-3 max-w-xl">
         {heard && <p className="font-display text-2xl">{heard}</p>}
-        {reply && <p className="mt-3 whitespace-pre-line rounded-2xl bg-raised px-4 py-3 text-left">{reply.text}</p>}
+        {busy && (
+          <div className="mt-3 flex justify-center">
+            <Thinking />
+          </div>
+        )}
+        {reply && (
+          <p className="mt-3 whitespace-pre-line rounded-2xl bg-raised px-4 py-3 text-left">
+            {reply.text}
+            {reply.ai && <span className="mt-1.5 block text-xs text-muted">{t('aiAnswer')}</span>}
+          </p>
+        )}
         {reply?.confirm && <Confirm onAnswer={async (yes) => setReply({ text: await answer(reply, yes) })} />}
         {reply?.button && reply.go && (
           <button type="button" className="btn-gold mt-3" onClick={() => onOpen(reply.go!)}>
