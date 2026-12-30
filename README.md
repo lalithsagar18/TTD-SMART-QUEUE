@@ -1,22 +1,97 @@
 # TTD Smart Queue
 
-A queue management concept for Tirumala Tirupati Devasthanams: book a darshan slot, get a golden QR pass, and watch the queue instead of sitting in it. One server holds the data, pushes live updates and serves the website.
+**Book a darshan slot, keep a golden pass on your phone, and watch the queue instead of standing in it.** In English, తెలుగు and हिन्दी, with gates that keep working when the network does not.
 
-This is a concept build. It is not an official TTD service.
+**Live demo: https://ttd-smart-queue-live.vercel.app** (one tap signs you in as a pilgrim, gate staff or the control room)
 
-## What is in it
+A concept build for Tirumala Tirupati Devasthanams. It is **not** an official TTD service, and its queue figures are made up or estimated.
 
-- **Pilgrims** (English, Telugu, Hindi): sign in by mobile OTP, book a slot, show or cancel the pass, live queue and compartments, temple map, family tracking, visit planner, emergency help, feedback, a rule-based help assistant and voice commands.
-- **Gate staff:** check a pass by camera or code, with history.
-- **Control room:** command centre, forecast, digital twin, alerts, bookings, team, reports, announcements, settings and a log of changes.
+![Sign-in](docs/screenshots/sign-in.jpg)
 
-The server decides what is allowed: one pass per mobile number per day, a limit on every slot, signed QR passes that admit once, and separate rights for pilgrims, staff and the control room.
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/pass.jpg" width="240" alt="A pilgrim's pass with its QR code"><br>The pass, kept on the phone</td>
+<td align="center"><img src="docs/screenshots/home-telugu.jpg" width="240" alt="The pilgrim home screen in Telugu"><br>Home screen in Telugu</td>
+<td align="center"><img src="docs/screenshots/gate-offline.jpg" width="240" alt="A gate phone admitting a pass with no network"><br>A gate with no network</td>
+</tr>
+</table>
+
+<img src="docs/screenshots/control-room.jpg" width="49%" alt="The control room"> <img src="docs/screenshots/digital-twin.jpg" width="49%" alt="The digital twin">
+
+## What it does
+
+| Who | What they get |
+| --- | --- |
+| **Pilgrim** | Sign in by mobile OTP, book for up to 6 people, a signed QR pass, live queue and compartments, temple map, family tracking with a no-login check-in link, visit planner, SOS, feedback, a helper they can talk to |
+| **Gate staff** | Scan by camera or type the code, admit once, keep checking with no network and report afterwards |
+| **Control room** | Command centre, forecast, digital twin, alerts, booking search, team, reports, announcements in three languages, settings and an audit log. Orders by voice, confirmed before they act |
+
+What makes it different:
+
+- **The gate works offline.** A gate phone holds the public half of the signing key, so it tells a real pass from a forged one with no network, refuses a second use, and reports to the server later.
+- **The pass works offline too.** The app installs on the phone and opens without a network, with the pilgrim's passes.
+- **Voice and three languages**, for booking and for the control room. Claude answers what the built-in rules cannot (optional, off without a key).
+
+## Under a rush
+
+`python backend/tools/loadtest.py` starts a server with an empty database and throws a crowd at it. One server process on a 12-thread laptop with PostgreSQL, the load generator on the same machine:
+
+| What was tried | Result |
+| --- | --- |
+| 300 booking requests at once for 40 places | 20 passes of two people, 280 told it is full, 0 errors |
+| Places sold, counted in the database | 40 of 40, never more |
+| Ten taps at once by one pilgrim | 1 pass |
+| One pass shown at 20 gates at once | admitted once, refused 19 times |
+| 200 screens polling flat out | 66 answers a second, 0 errors (about 650 screens at one poll each 10 s) |
+
+This test found a real fault, now fixed: a request kept its database connection while waiting for a free worker, so a rush locked the server up. [`test_rush.py`](backend/tests/test_rush.py) keeps it fixed.
+
+## How it is built
+
+```mermaid
+flowchart LR
+  phone["Phone or computer<br/>React app, installable<br/>keeps passes and gate key offline"]
+  api["FastAPI server<br/>rules, sign-in, limits, signing"]
+  db[("PostgreSQL<br/>or SQLite")]
+  claude["Claude<br/>(optional helper)"]
+  sms["Twilio SMS<br/>(optional)"]
+  phone -- "HTTPS /api (poll with ETag)" --> api
+  api -. "WebSocket: something changed" .-> phone
+  api --> db
+  api -.-> claude
+  api -.-> sms
+```
+
+- `frontend/`: React 18, TypeScript, Vite, Tailwind. The screens never decide anything that matters.
+- `backend/`: FastAPI and SQLAlchemy. `app/rules.py` holds the booking and gate rules, `app/api/` one file per role, `migrations/` the tables (accounts, sessions, OTP codes, bookings and their people, places taken per slot, scans, alerts, announcements, family, team, feedback, settings, rate limits, audit log).
+- The promises are kept by the database: one pass per person per day is a unique index, places are reserved in a single `UPDATE`, and a pass is admitted by another.
+
+## Sign-in and security
+
+- Staff and control room passwords are stored with scrypt. Sessions are random tokens, stored only as hashes, ending after 7 days (pilgrims) or 12 hours (workers).
+- OTP codes are stored as keyed hashes, last 5 minutes and allow 5 tries. Sending and guessing are limited per caller, per number and per account.
+- Pass QR codes are signed with ECDSA P-256. The private key never leaves the server.
+- Requests are size-limited and checked, pages carry a Content Security Policy, the interactive API pages are off unless asked for, and control room changes go into an audit log.
+- **Demo mode** (the live demo) lets anyone sign in as any role. It hides other visitors' names, codes and messages from you and deletes guest accounts after 48 hours. Still, enter only made-up data.
+- On the phone: a pilgrim's unused passes are stored for offline use and removed on sign-out. A gate phone stores the public key and the codes already used or cancelled, no names.
+- The AI helper is sent the question, queue figures, announcements and the asker's own slot time. No names, mobile numbers or pass codes.
+
+## API
+
+Errors look like `{"detail": {"code": "...", "message": "..."}}`. Signed-in calls send `Authorization: Bearer <token>`. Set `API_DOCS=true` to browse everything at `/api/docs`.
+
+| Who | Calls |
+| --- | --- |
+| Anyone | `GET /api/health`, `GET /api/state` (public data only without a token), `WS /api/live`, `GET` and `POST /api/checkin/{key}` (family link) |
+| Sign-in | `POST /api/auth/otp`, `/auth/verify`, `/auth/staff`, `/auth/demo` (demo mode only), `/auth/signout` |
+| Pilgrim | `POST /api/bookings`, `/bookings/{id}/cancel`, `/family`, `/family/{id}/zone`, `/family/{id}/missing`, `/sos`, `/feedback`; `DELETE /api/family/{id}` |
+| Gate | `POST /api/gate/verify`, `GET /api/gate/key` |
+| Control room | `PATCH /api/admin/settings`, `/admin/alerts/{id}`, `/admin/team/{id}`; `POST /api/admin/alerts`, `/admin/announcements`, `/admin/settings/reset`, `/admin/reset` (demo); `GET /api/admin/bookings` |
+| Signed in | `POST /api/helper` |
 
 ## Run it on your computer
 
-Needs Python 3.11 or newer and Node 20 or newer.
-
-In one terminal:
+Needs Python 3.11 or newer and Node 20 or newer. In one terminal:
 
 ```
 cd backend
@@ -25,7 +100,7 @@ copy .env.example .env
 python -m uvicorn app.main:app --port 8000
 ```
 
-In a second terminal:
+In a second one:
 
 ```
 cd frontend
@@ -33,45 +108,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. To run it as one server instead, run `npm run build` in `frontend`, start only the backend, and open http://localhost:8000. On macOS or Linux use `cp` in place of `copy`.
-
-## Demo accounts
-
-With `DEMO_MODE=true` (as in `.env.example`) the sign-in page has a button for each role, and the OTP for any mobile number is shown on screen.
-
-| Role | Account |
-| --- | --- |
-| Pilgrim | 9000000001 |
-| Gate staff | SEVA-104 |
-| Control room | CTRL-001 |
-
-The queue figures include a made-up crowd in demo mode. The control room can switch it off under Settings.
-
-## Put it online (Vercel)
-
-`vercel.json` builds the website and the server as two parts of one Vercel project (Vercel Services).
-
-1. At vercel.com choose New Project and import this repository. Leave the root directory as the repository root.
-2. Add the environment variable `DEMO_MODE` with the value `true`, then deploy. The pages load, but sign-in does not work yet.
-3. In the project, open Storage, create a Postgres database (Neon has a free plan) and connect it. This sets `DATABASE_URL`.
-4. Deploy again. `/api/health` on your address should answer `{"status":"ok","demo":true}`.
-
-It starts in **demo mode**: anyone with the link can sign in as the control room, so enter only made-up data.
-
-Vercel keeps no disk, so the database is required. It may also run several copies of the server: a screen can then take up to 10 seconds to show someone else's change, and the limits on repeated sign-in attempts are counted per copy. Pick a function region near the database.
-
-## Turning demo mode off
-
-Do this on a fresh database (locally, delete `backend/data`). Set:
-
-| Name | Value |
-| --- | --- |
-| `DEMO_MODE` | remove it, or `false` |
-| `SECRET_KEY` | 32 or more random characters |
-| `INITIAL_ADMIN_PASSWORD` | first password for CTRL-001 |
-| `INITIAL_STAFF_PASSWORD` | first password for SEVA-104 |
-
-Pilgrims cannot sign in until an SMS provider is added to `backend/app/sms.py`. More accounts: `python -m app.manage NEW-ID staff "Name"`. All settings are listed in `backend/.env.example`.
+Open http://localhost:5173. On macOS or Linux use `cp` in place of `copy`. Or with Docker: `docker compose up --build`, then http://localhost:8000.
 
 ## Tests
 
@@ -79,15 +116,34 @@ Pilgrims cannot sign in until an SMS provider is added to `backend/app/sms.py`. 
 cd backend
 pip install -r requirements-dev.txt
 python -m pytest
+python tools/loadtest.py
 ```
 
-## Limits
+Set `TEST_DATABASE_URL` to a PostgreSQL server to run the same tests there. On every push GitHub runs both, the load test, the website build with an advisory check, and a start of the Docker image ([`ci.yml`](.github/workflows/ci.yml)).
 
-- The demo crowd, forecast and digital twin are simple rules, not TTD data or a trained model.
-- No payments are taken and no SMS is sent.
-- Live updates and sign-in limits are kept in memory, so both work best with a single server process.
-- Camera scanning needs a browser that can read QR codes, such as Chrome on Android. Otherwise type the pass code.
-- Voice input needs a browser with speech recognition, such as Chrome or Edge.
-- The Docker image and the Postgres option have not been tested yet.
+## Put it online (Vercel)
 
-The other documents at the top level and the `database` folder come from the first version and do not describe this code.
+`vercel.json` builds the website and the server as two parts of one Vercel project.
+
+1. At vercel.com choose New Project and import this repository, leaving the root directory as it is.
+2. Add `DEMO_MODE` = `true` and deploy. In the project's Storage, create a Postgres database (Neon has a free plan) and connect it, which sets `DATABASE_URL`.
+3. Deploy again. `/api/health` should answer `{"status":"ok","demo":true,...}`.
+
+Vercel keeps no disk, so the database is required. It may run several copies of the server: a screen can then take up to 10 seconds to show someone else's change.
+
+| Setting | What it does |
+| --- | --- |
+| `DEMO_MODE` | `true` for the demo. Remove it for anything real |
+| `SECRET_KEY` | 32 or more random characters, required outside demo mode |
+| `INITIAL_ADMIN_PASSWORD`, `INITIAL_STAFF_PASSWORD` | first passwords for CTRL-001 and SEVA-104 outside demo mode. More accounts: `python -m app.manage ID staff "Name"` |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | send real OTP codes (India also needs DLT registration) |
+| `ANTHROPIC_API_KEY` | turns on the AI helper. `HELPER_MODEL` (default `claude-opus-5-6`, which needs 30-day data retention; `claude-haiku-5-5` costs far less), `HELPER_DAILY_LIMIT` (default 200), `HELPER_AI=false` to switch it off |
+
+## What it is not yet
+
+- The forecast and digital twin are simple rules, not a model trained on TTD's data.
+- No payments are taken. Without an SMS account, sign-in codes work in demo mode only.
+- Instant updates need a single server process; with several, screens catch up within 10 seconds.
+- Voice input needs a browser with speech recognition (Chrome, Edge, Safari), and how well it hears Telugu and Hindi depends on the browser.
+
+The 90-second demo is in [DEMO_GUIDE.md](DEMO_GUIDE.md).
