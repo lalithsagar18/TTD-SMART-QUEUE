@@ -25,19 +25,28 @@ class Twilio:
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, dict]] = []
+        self.urls: list[str] = []
+        self.services: list[dict] = []  # the account's Verify services
         self.refusal: tuple[int, int, str] | None = None  # HTTP status, Twilio's error number, its words
         self.down = False
 
     def urlopen(self, request, timeout):
-        action = request.full_url.rsplit("/", 1)[1]
-        fields = dict(urllib.parse.parse_qsl(request.data.decode()))
+        action = request.full_url.split("?")[0].rsplit("/", 1)[1]
+        fields = dict(urllib.parse.parse_qsl((request.data or b"").decode()))
         self.asked.append((action, fields))
+        self.urls.append(request.full_url)
         if self.down:
             raise urllib.error.URLError("no network")
         if self.refusal:
             status, number, words = self.refusal
             body = io.BytesIO(json.dumps({"code": number, "message": words, "status": status}).encode())
             raise urllib.error.HTTPError(request.full_url, status, words, {}, body)
+        if action == "Services":
+            if request.data is None:
+                return io.BytesIO(json.dumps({"services": self.services}).encode())
+            made = {"sid": "VAmade", "friendly_name": fields["FriendlyName"], "date_created": "2027-01-01T00:00:00Z"}
+            self.services.append(made)
+            return io.BytesIO(json.dumps(made).encode())
         right = action == "VerificationCheck" and fields["Code"] == self.code
         return io.BytesIO(json.dumps({"status": "approved" if right else "pending"}).encode())
 
@@ -46,12 +55,14 @@ class Twilio:
 def twilio(monkeypatch):
     fake = Twilio()
     monkeypatch.setattr(sms.urllib.request, "urlopen", fake.urlopen)
+    monkeypatch.setattr(sms, "_own_service", {})  # nothing remembered from another test
     return fake
 
 
 def texting(tmp_path, **changes):
     config = make_config(tmp_path, demo=True)
-    return dataclasses.replace(config, sms_account="AC123", sms_token="test-token", sms_verify_service="VA123", **changes)
+    settings = {"sms_account": "AC123", "sms_token": "test-token", "sms_verify_service": "VA123", **changes}
+    return dataclasses.replace(config, **settings)
 
 
 def ask(client, mobile=PHONE):
@@ -79,6 +90,43 @@ def test_a_real_number_gets_its_code_by_sms_and_signs_in(tmp_path, twilio):
         # Twilio is asked only until the code passes: the second step is checked here
         assert [action for action, _ in twilio.asked] == ["Verifications", "VerificationCheck", "VerificationCheck"]
         assert check(client, Twilio.code).status_code == 401  # and the code is spent
+
+
+def test_with_no_service_named_the_app_makes_its_own_once(tmp_path, twilio):
+    with TestClient(create_app(texting(tmp_path, sms_verify_service=""))) as client:
+        assert client.get("/api/state").json()["config"]["sms"] is True
+        assert ask(client).status_code == 200
+        assert check(client, Twilio.code).json() == {"needsName": True}
+        assert ask(client, OTHER).status_code == 200
+    # looked for, made once, then remembered
+    asked = ["Services", "Services", "Verifications", "VerificationCheck", "Verifications"]
+    assert [action for action, _ in twilio.asked] == asked
+    assert twilio.asked[1] == ("Services", {"FriendlyName": "TTD Smart Queue", "CodeLength": "6"})
+    assert twilio.urls[-1].endswith("/Services/VAmade/Verifications")
+
+
+def test_the_service_made_before_is_found_again(tmp_path, twilio):
+    twilio.services = [
+        {"sid": "VAother", "friendly_name": "Something else", "date_created": "2026-01-01T00:00:00Z"},
+        {"sid": "VAsecond", "friendly_name": "TTD Smart Queue", "date_created": "2027-01-02T00:00:00Z"},
+        {"sid": "VAfirst", "friendly_name": "TTD Smart Queue", "date_created": "2027-01-01T00:00:00Z"},
+    ]
+    with TestClient(create_app(texting(tmp_path, sms_verify_service=""))) as client:
+        assert ask(client).status_code == 200
+    assert [action for action, _ in twilio.asked] == ["Services", "Verifications"]  # nothing new made
+    assert twilio.urls[-1].endswith("/Services/VAfirst/Verifications")
+
+
+def test_a_lookup_twilio_refuses_is_tried_again(tmp_path, twilio):
+    twilio.refusal = (401, 20003, "Authenticate")  # a wrong token, say
+    with TestClient(create_app(texting(tmp_path, sms_verify_service="", sms_daily_max=1))) as client:
+        assert why(ask(client)) == "sms_failed"
+        twilio.refusal = None
+        assert ask(client).status_code == 200  # the failure was neither remembered nor counted against the day
+
+
+def test_a_sender_of_our_own_without_a_service_does_not_use_verify(tmp_path):
+    assert not texting(tmp_path, sms_verify_service="", sms_sender="+10000000000").texting
 
 
 def test_the_sample_number_is_never_texted(tmp_path, twilio):

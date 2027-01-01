@@ -32,7 +32,7 @@ class Config:
     sms_account: str = ""
     sms_token: str = ""
     sms_sender: str = ""
-    # a Twilio Verify service: real codes by SMS, in demo mode too
+    # a Twilio Verify service of your own. Left unset, the app makes one when it first needs it
     sms_verify_service: str = ""
     sms_daily_max: int = 30  # texts a day for everyone together, since each one costs money
     # the AI helper (Claude). Off without a key, and the built-in rules answer instead
@@ -44,8 +44,9 @@ class Config:
 
     @property
     def texting(self) -> bool:
-        """Whether Twilio makes and texts the sign-in codes."""
-        return bool(self.sms_account and self.sms_token and self.sms_verify_service)
+        """Whether Twilio makes and texts the sign-in codes, in demo mode too. A sender of our own with no
+        Verify service named means the site's own codes are texted instead."""
+        return bool(self.sms_account and self.sms_token and (self.sms_verify_service or not self.sms_sender))
 
 
 def _flag(name: str) -> bool:
