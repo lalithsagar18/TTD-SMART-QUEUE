@@ -117,12 +117,20 @@ def test_the_service_made_before_is_found_again(tmp_path, twilio):
     assert twilio.urls[-1].endswith("/Services/VAfirst/Verifications")
 
 
-def test_a_lookup_twilio_refuses_is_tried_again(tmp_path, twilio):
-    twilio.refusal = (401, 20003, "Authenticate")  # a wrong token, say
+def test_a_wrong_token_leaves_a_demo_with_its_code_on_screen(tmp_path, twilio):
+    twilio.refusal = (401, 20003, "Authenticate")
     with TestClient(create_app(texting(tmp_path, sms_verify_service="", sms_daily_max=1))) as client:
-        assert why(ask(client)) == "sms_failed"
-        twilio.refusal = None
-        assert ask(client).status_code == 200  # the failure was neither remembered nor counted against the day
+        assert ask(client).json() == {"sent": True, "demoCode": "108108"}
+        assert check(client, "108108").json() == {"needsName": True}
+        twilio.refusal = None  # the token is put right
+        assert ask(client).json() == {"sent": True}  # texted: the failure was neither remembered nor counted
+
+
+def test_a_wrong_token_is_an_error_outside_the_demo(tmp_path, twilio):
+    twilio.refusal = (401, 20003, "Authenticate")
+    with TestClient(create_app(texting(tmp_path, demo_mode=False))) as client:
+        reply = ask(client)
+        assert reply.status_code == 503 and why(reply) == "sms_failed" and "108108" not in reply.text
 
 
 def test_a_sender_of_our_own_without_a_service_does_not_use_verify(tmp_path):

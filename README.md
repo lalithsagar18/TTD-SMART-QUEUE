@@ -166,7 +166,7 @@ Until this is set up, the demo shows the code on screen. [Twilio Verify](https:/
 2. In Vercel, add `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` (both on the Console's home page) under Settings > Environment Variables, and redeploy. Locally, put them in `backend/.env`.
 3. Nothing else to make: at the first code asked for, the app makes a Verify service called TTD Smart Queue, or finds the one it made before. To use one of your own, set `TWILIO_VERIFY_SERVICE_SID`. If codes do not arrive and the server log shows Twilio error 60605, allow SMS to India in the Console under **Verify > Settings > Geo permissions**.
 
-The sample number 9000000001 is never texted: in demo mode its code stays on screen.
+The sample number 9000000001 is never texted: in demo mode its code stays on screen. A demo whose Twilio account SID or token is wrong does the same for every number, and the server log says why.
 
 ## What it is not yet
 

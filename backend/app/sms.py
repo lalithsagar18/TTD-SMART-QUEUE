@@ -42,6 +42,10 @@ class Failed(Exception):
     """Twilio could not be reached, or refused for another reason."""
 
 
+class Rejected(Failed):
+    """Twilio turned the account itself away: a wrong account SID or auth token."""
+
+
 def _call(config: Config, url: str, fields: dict[str, str] | None = None) -> bytes:
     """One request to Twilio: a POST of `fields`, or a GET when there are none."""
     login = base64.b64encode(f"{config.sms_account}:{config.sms_token}".encode()).decode()
@@ -91,6 +95,8 @@ def start_verification(config: Config, mobile: str) -> None:
             raise NotVerified from error
         if number == 60203:
             raise TooMany from error
+        if error.code == 401:
+            raise Rejected from error
         raise Failed from error
     except (OSError, ValueError, KeyError, TypeError) as error:
         log.warning("Could not send a sign-in code: %s", type(error).__name__)

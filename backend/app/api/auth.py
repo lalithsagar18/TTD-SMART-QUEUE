@@ -41,24 +41,30 @@ def _otp_hash(config: Config, mobile: str, code: str) -> str:
     return keyed_hash(config.secret_key, f"otp:{mobile}:{code}")
 
 
-def _text_code(request: Request, db: Session, config: Config, mobile: str) -> None:
-    """Have Twilio text `mobile` a code, within what the site will send in a day."""
+def _text_code(request: Request, db: Session, config: Config, mobile: str) -> bool:
+    """Have Twilio text `mobile` a code, within what the site will send in a day. False if Twilio turned
+    the account away on a demo, which can then put its code on screen."""
     limiter = request.app.state.limiter
     try:
         spent = limiter.hit(db, "sms-day", config.sms_daily_max, 86_400)  # everyone together
     except ApiError:
         raise ApiError(429, "sms_limit", "No more codes can be texted today. Use Continue with Google instead.")
+    failed = ApiError(503, "sms_failed", "The SMS could not be sent. Try again in a moment.")
     try:
         sms.start_verification(config, mobile)
-        return
+        return True
+    except sms.Rejected:
+        refusal = None if config.demo_mode else failed  # a wrong key must not lock a demo's visitors out
     except sms.NotVerified:
         refusal = ApiError(403, "sms_unverified", "This demo can only text numbers its owner has verified. Use Continue with Google instead.")
     except sms.TooMany:
         refusal = ApiError(429, "too_many", "Too many codes asked for this number. Wait a few minutes.")
     except sms.Failed:
-        refusal = ApiError(503, "sms_failed", "The SMS could not be sent. Try again in a moment.")
+        refusal = failed
     limiter.release(db, spent)  # nothing was sent, so it does not count against the day
-    raise refusal
+    if refusal:
+        raise refusal
+    return False
 
 
 @router.post("/otp")
@@ -78,8 +84,8 @@ def request_otp(body: OtpRequest, request: Request, db: Session = Depends(get_db
 
     shown = ""  # the code, when it is put on screen instead of being sent
     # the sample number is nobody's to text: in demo mode its code is always on screen
-    if config.texting and not (config.demo_mode and body.mobile == DEMO_PILGRIM["id"]):
-        _text_code(request, db, config, body.mobile)
+    textable = config.texting and not (config.demo_mode and body.mobile == DEMO_PILGRIM["id"])
+    if textable and _text_code(request, db, config, body.mobile):
         code_hash = TEXTED
     elif config.demo_mode:
         shown = config.demo_otp
