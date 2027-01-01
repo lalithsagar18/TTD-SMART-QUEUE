@@ -157,7 +157,10 @@ export function Login() {
                 {viaGoogle && problem}
                 <p className="mt-2 text-center text-xs text-muted">
                   {t('googlePrivacy')}
-                  {demoMode && ` ${t('demoTwoDays')}`}
+                  {demoMode && ` ${t('demoTwoDays')}`}{' '}
+                  <Link to="/privacy" className="underline underline-offset-4">
+                    {t('privacy')}
+                  </Link>
                 </p>
                 <p className="mt-3 flex items-center gap-3 text-sm text-muted">
                   <span className="h-px flex-1 bg-line" />

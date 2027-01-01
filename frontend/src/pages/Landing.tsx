@@ -169,7 +169,12 @@ export function Landing() {
         </Link>
       </section>
 
-      <footer className="border-t border-line/60 px-4 py-6 text-center text-sm text-muted">{t('notOfficial')}</footer>
+      <footer className="border-t border-line/60 px-4 py-6 text-center text-sm text-muted">
+        <p>{t('notOfficial')}</p>
+        <Link to="/privacy" className="mt-1 inline-block min-h-[2rem] py-1 underline underline-offset-4">
+          {t('privacy')}
+        </Link>
+      </footer>
     </main>
   );
 }

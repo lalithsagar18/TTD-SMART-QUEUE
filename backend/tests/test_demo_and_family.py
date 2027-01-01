@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import manage, sms
-from app.models import Account, FamilyMember
+from app.models import Account, Alert, Announcement, AuditEntry, FamilyMember
 from app.server import create_app
 from tests.conftest import PASSWORD, admin, bearer, booking_body, make_config, pilgrim, staff
 
@@ -97,6 +97,22 @@ def test_demo_records_follow_the_clock_and_old_guests_are_deleted(client, clock_
     with client.app.state.sessions() as db:
         assert db.scalars(guests).all() == []
         assert db.scalars(select(FamilyMember).join(Account).where(Account.login_id.like("G-%"))).all() == []
+
+
+def test_what_a_visitor_typed_is_deleted_after_two_days(client, clock_at):
+    clock_at(9, 30)
+    visitor, room = demo(client, "pilgrim", "browser-a"), demo(client, "admin", "browser-a")
+    assert client.post("/api/sos", json={"kind": "Medical", "zone": "gate"}, headers=visitor).status_code == 201
+    client.post("/api/admin/announcements", json={"text": "call me on 98765"}, headers=room)
+
+    def typed() -> int:
+        with client.app.state.sessions() as db:
+            return sum(len(db.scalars(select(table).where(table.device.is_not(None))).all()) for table in (Alert, Announcement, AuditEntry))
+
+    assert typed() >= 3
+    clock_at(9, 30, days=3)
+    demo(client, "admin", "browser-b")
+    assert typed() == 0
 
 
 def test_a_relative_can_say_where_they_are_and_ask_for_help(client):

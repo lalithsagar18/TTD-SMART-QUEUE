@@ -254,6 +254,10 @@ def _purge_guests(db: Session) -> None:
         for table in (FamilyMember, Feedback, LoginSession):
             db.execute(delete(table).where(table.account_id == account_id))
         db.execute(delete(Account).where(Account.id == account_id))
+    # help requests, messages and the log of them carry what a visitor typed, or their name: same two days
+    cutoff = clock.now_ms() - GUEST_LIFE_MS
+    for table, written in ((Alert, Alert.created_at), (Announcement, Announcement.created_at), (AuditEntry, AuditEntry.at)):
+        db.execute(delete(table).where(table.device.is_not(None), written < cutoff))
 
 
 def _clear_samples(db: Session) -> None:

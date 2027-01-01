@@ -12,6 +12,7 @@ import { useMeta, usePrefs, useSession } from './lib/store';
 import { refresh, startSync } from './lib/sync';
 import { Landing } from './pages/Landing';
 import { Login } from './pages/Login';
+import { Privacy } from './pages/Privacy';
 import { CheckIn } from './pages/CheckIn';
 import { Home } from './pages/pilgrim/Home';
 import { Book } from './pages/pilgrim/Book';
@@ -115,8 +116,10 @@ function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'night' ? '#120F36' : '#ECEEFB');
   }, [lang, theme, elder]);
 
-  // the front page and sign-in draw at once; anyone signed in, or holding a kept pass, waits for the server
-  if (!ready && !gatePhone && (offline || role || keptPasses().length)) return <Waiting offline={offline} />;
+  // the front page and sign-in draw at once; anyone signed in, or holding a kept pass, waits for the server.
+  // The privacy page is only words, so it never does.
+  const plain = window.location.pathname === '/privacy';
+  if (!plain && !ready && !gatePhone && (offline || role || keptPasses().length)) return <Waiting offline={offline} />;
 
   return (
     <BrowserRouter>
@@ -126,6 +129,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/privacy" element={<Privacy />} />
         <Route path="/f/:key" element={<CheckIn />} />
 
         <Route path="/pilgrim" element={<PilgrimShell />}>

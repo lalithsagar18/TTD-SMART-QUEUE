@@ -32,6 +32,7 @@ export const FRONT = {
   googleOr: ['or use your mobile number', 'లేదా మొబైల్ నంబర్ వాడండి', 'या मोबाइल नंबर इस्तेमाल करें'],
   googlePrivacy: ['Google shares your name and email with us.', 'Google మీ పేరు, ఇమెయిల్ మాకు ఇస్తుంది.', 'Google आपका नाम और ईमेल हमें देता है।'],
   demoTwoDays: ['Accounts on this demo are deleted after two days.', 'ఈ డెమోలోని ఖాతాలు రెండు రోజుల తర్వాత తొలగిపోతాయి.', 'इस डेमो के खाते दो दिन बाद मिटा दिए जाते हैं।'],
+  privacy: ['Privacy', 'గోప్యత', 'गोपनीयता'],
   signedInGoogle: ['Signed in with Google', 'Google తో సైన్ ఇన్ అయ్యారు', 'Google से साइन इन है'],
   err_google_refused: ['Google sign-in did not go through. Try again.', 'Google సైన్ ఇన్ పూర్తి కాలేదు. మళ్లీ ప్రయత్నించండి.', 'Google साइन-इन पूरा नहीं हुआ। फिर कोशिश करें।'],
   err_google_down: ['Google could not be reached. Try again in a moment.', 'Google ను చేరుకోలేకపోయాం. కాసేపట్లో మళ్లీ ప్రయత్నించండి.', 'Google तक पहुँच नहीं हो सकी। थोड़ी देर में फिर कोशिश करें।'],

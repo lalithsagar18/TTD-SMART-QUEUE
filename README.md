@@ -153,7 +153,7 @@ Vercel keeps no disk, so the database is required. It may run several copies of 
 
 The button is there from the start and says it is not switched on until the site has a Google client ID. Creating one is free.
 
-1. In the [Google Cloud console](https://console.cloud.google.com/auth/overview), make a project and open Google Auth Platform. Under **Branding** give the app a name and a support email; under **Audience** choose External and publish the app, so that any Google account can sign in.
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/overview) (the account needs 2-Step Verification), make a project and open Google Auth Platform. Under **Branding** give the app a name, a support email, the site as its home page and `/privacy` as its privacy policy; under **Audience** choose External and publish the app, so that any Google account can sign in.
 2. Under **Clients**, create a client of type **Web application**. Add the site's address to **Authorized JavaScript origins** (for this demo `https://ttd-smart-queue-live.vercel.app`; to try it on your computer, `http://localhost` and `http://localhost:5173`). No redirect address is needed, and the secret is not used.
 3. In Vercel, add `GOOGLE_CLIENT_ID` with that client ID under Settings > Environment Variables, and redeploy. Locally, put it in `backend/.env`.
 
