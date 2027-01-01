@@ -18,7 +18,7 @@ from ..errors import ApiError
 from ..models import Account, LoginSession, OtpCode
 from ..schemas import REORDERING, DemoLogin, GoogleLogin, OtpRequest, OtpVerify, StaffLogin
 from ..security import keyed_hash, token_hash, verify_password
-from ..seed import DEMO_ADMIN, DEMO_STAFF, demo_pilgrim, ensure_demo_pass, guest_pilgrim, refresh_demo
+from ..seed import DEMO_ADMIN, DEMO_PILGRIM, DEMO_STAFF, demo_pilgrim, ensure_demo_pass, guest_pilgrim, refresh_demo
 from ..state import user_json
 
 router = APIRouter(prefix="/api/auth", tags=["sign-in"])
@@ -34,10 +34,31 @@ OTP_PER_DAY = 10  # codes one caller can ask for one number in a day
 OTP_PER_DAY_ALL = 100  # codes all callers together can ask for one number in a day
 VERIFY_PER_CALLER = 300  # tries at a code by one caller in ten minutes; many phones can share an address
 GOOGLE_PER_CALLER = 60  # Google sign-ins one caller can try in ten minutes
+TEXTED = "twilio"  # kept in place of a code's hash: Twilio made that code and holds it
 
 
 def _otp_hash(config: Config, mobile: str, code: str) -> str:
     return keyed_hash(config.secret_key, f"otp:{mobile}:{code}")
+
+
+def _text_code(request: Request, db: Session, config: Config, mobile: str) -> None:
+    """Have Twilio text `mobile` a code, within what the site will send in a day."""
+    limiter = request.app.state.limiter
+    try:
+        spent = limiter.hit(db, "sms-day", config.sms_daily_max, 86_400)  # everyone together
+    except ApiError:
+        raise ApiError(429, "sms_limit", "No more codes can be texted today. Use Continue with Google instead.")
+    try:
+        sms.start_verification(config, mobile)
+        return
+    except sms.NotVerified:
+        refusal = ApiError(403, "sms_unverified", "This demo can only text numbers its owner has verified. Use Continue with Google instead.")
+    except sms.TooMany:
+        refusal = ApiError(429, "too_many", "Too many codes asked for this number. Wait a few minutes.")
+    except sms.Failed:
+        refusal = ApiError(503, "sms_failed", "The SMS could not be sent. Try again in a moment.")
+    limiter.release(db, spent)  # nothing was sent, so it does not count against the day
+    raise refusal
 
 
 @router.post("/otp")
@@ -49,24 +70,31 @@ def request_otp(body: OtpRequest, request: Request, db: Session = Depends(get_db
     limiter.hit(db, f"otp-day:{ip}:{body.mobile}", OTP_PER_DAY, 86_400)
     limiter.hit(db, f"otp-day:{body.mobile}", OTP_PER_DAY_ALL, 86_400)
     now = clock.now_ms()
-    db.query(OtpCode).filter(OtpCode.created_at < now - 24 * 3_600_000).delete()
     recent = db.scalar(
         select(func.count()).select_from(OtpCode).where(OtpCode.mobile == body.mobile, OtpCode.created_at > now - OTP_WINDOW_MS)
     )
     if recent >= OTP_PER_NUMBER:
         raise ApiError(429, "too_many", "Too many codes asked for this number. Wait a few minutes.")
 
-    if config.demo_mode:
-        code = config.demo_otp
+    shown = ""  # the code, when it is put on screen instead of being sent
+    # the sample number is nobody's to text: in demo mode its code is always on screen
+    if config.texting and not (config.demo_mode and body.mobile == DEMO_PILGRIM["id"]):
+        _text_code(request, db, config, body.mobile)
+        code_hash = TEXTED
+    elif config.demo_mode:
+        shown = config.demo_otp
+        code_hash = _otp_hash(config, body.mobile, shown)
     else:
         code = f"{secrets.randbelow(1_000_000):06d}"
         if not sms.send_otp(config, body.mobile, code):
             raise ApiError(503, "no_sms", "SMS is not set up yet, so a code cannot be sent.")
+        code_hash = _otp_hash(config, body.mobile, code)
 
+    db.query(OtpCode).filter(OtpCode.created_at < now - 24 * 3_600_000).delete()
     db.execute(update(OtpCode).where(OtpCode.mobile == body.mobile).values(used=True))  # only the newest code works
-    db.add(OtpCode(mobile=body.mobile, code_hash=_otp_hash(config, body.mobile, code), expires_at=now + OTP_LIFE_MS, created_at=now))
+    db.add(OtpCode(mobile=body.mobile, code_hash=code_hash, expires_at=now + OTP_LIFE_MS, created_at=now))
     db.commit()
-    return {"sent": True, "demoCode": code} if config.demo_mode else {"sent": True}
+    return {"sent": True, "demoCode": shown} if shown else {"sent": True}
 
 
 @router.post("/verify")
@@ -85,7 +113,20 @@ def verify_otp(body: OtpVerify, request: Request, db: Session = Depends(get_db),
     db.commit()
     if counted.rowcount != 1:
         raise ApiError(429, "otp_tries", "Too many wrong codes. Ask for a new one.")
-    if not hmac.compare_digest(row.code_hash, _otp_hash(config, body.mobile, body.code)):
+    if row.code_hash == TEXTED:
+        try:
+            right = sms.check_verification(config, body.mobile, body.code)
+        except sms.Gone:
+            raise ApiError(401, "otp_expired", "That code has expired. Ask for a new one.")
+        except sms.Failed:
+            raise ApiError(503, "sms_check", "The code could not be checked just now. Try again in a moment.")
+        if right:
+            # Twilio forgets a code once it passes, and a first sign-in sends it twice (again with the name)
+            db.execute(update(OtpCode).where(OtpCode.id == row.id).values(code_hash=_otp_hash(config, body.mobile, body.code)))
+            db.commit()
+    else:
+        right = hmac.compare_digest(row.code_hash, _otp_hash(config, body.mobile, body.code))
+    if not right:
         raise ApiError(401, "wrong_otp", "That code is not right.")
 
     account = db.scalar(select(Account).where(Account.mobile == body.mobile))

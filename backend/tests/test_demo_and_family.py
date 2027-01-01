@@ -211,6 +211,9 @@ def test_real_mode_sends_the_code_by_sms(tmp_path, monkeypatch):
         def __exit__(self, *args):
             return False
 
+        def read(self):
+            return b"{}"
+
     def urlopen(request, timeout):
         sent.append((request.full_url, request.data.decode(), request.headers["Authorization"]))
         return Reply()

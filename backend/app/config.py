@@ -32,12 +32,20 @@ class Config:
     sms_account: str = ""
     sms_token: str = ""
     sms_sender: str = ""
+    # a Twilio Verify service: real codes by SMS, in demo mode too
+    sms_verify_service: str = ""
+    sms_daily_max: int = 30  # texts a day for everyone together, since each one costs money
     # the AI helper (Claude). Off without a key, and the built-in rules answer instead
     helper_on: bool = False
     helper_model: str = "claude-opus-5-6"
     helper_daily_limit: int = 200  # answers a day, for everyone together
     api_docs: bool = False  # the interactive API pages at /api/docs
     google_client_id: str = ""  # "Sign in with Google" for pilgrims. Off without it
+
+    @property
+    def texting(self) -> bool:
+        """Whether Twilio makes and texts the sign-in codes."""
+        return bool(self.sms_account and self.sms_token and self.sms_verify_service)
 
 
 def _flag(name: str) -> bool:
@@ -102,6 +110,8 @@ def load_config() -> Config:
         sms_account=os.getenv("TWILIO_ACCOUNT_SID", "").strip(),
         sms_token=os.getenv("TWILIO_AUTH_TOKEN", "").strip(),
         sms_sender=os.getenv("TWILIO_FROM", "").strip(),
+        sms_verify_service=os.getenv("TWILIO_VERIFY_SERVICE_SID", "").strip(),
+        sms_daily_max=int(os.getenv("SMS_DAILY_MAX", "").strip() or "30"),
         helper_on=_helper_on(),
         helper_model=os.getenv("HELPER_MODEL", "").strip() or "claude-opus-5-6",
         helper_daily_limit=int(os.getenv("HELPER_DAILY_LIMIT", "").strip() or "200"),

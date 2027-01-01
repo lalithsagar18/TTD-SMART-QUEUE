@@ -146,7 +146,8 @@ Vercel keeps no disk, so the database is required. It may run several copies of 
 | `SECRET_KEY` | 32 or more random characters, required outside demo mode |
 | `INITIAL_ADMIN_PASSWORD`, `INITIAL_STAFF_PASSWORD` | first passwords for CTRL-001 and SEVA-104 outside demo mode. More accounts: `python -m app.manage ID staff "Name"` |
 | `GOOGLE_CLIENT_ID` | turns on Continue with Google (below) |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | send real OTP codes (India also needs DLT registration) |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` | text real sign-in codes, in demo mode too (below). `SMS_DAILY_MAX` (default 30) caps the texts a day |
+| `TWILIO_FROM` | without a Verify service and outside demo mode: text the site's own code from this sender (India then needs DLT registration) |
 | `ANTHROPIC_API_KEY` | turns on the AI helper. `HELPER_MODEL` (default `claude-opus-5-6`, which needs 30-day data retention; `claude-haiku-5-5` costs far less), `HELPER_DAILY_LIMIT` (default 200), `HELPER_AI=false` to switch it off |
 
 ## Turn on Google sign-in
@@ -157,10 +158,20 @@ The button is there from the start and says it is not switched on until the site
 2. Under **Clients**, create a client of type **Web application**. Add the site's address to **Authorized JavaScript origins** (for this demo `https://ttd-smart-queue-live.vercel.app`; to try it on your computer, `http://localhost` and `http://localhost:5173`). No redirect address is needed, and the secret is not used.
 3. In Vercel, add `GOOGLE_CLIENT_ID` with that client ID under Settings > Environment Variables, and redeploy. Locally, put it in `backend/.env`.
 
+## Turn on SMS codes
+
+Until this is set up, the demo shows the code on screen. [Twilio Verify](https://www.twilio.com/docs/usage/trials/try-out-verify) makes the code, texts it and checks it.
+
+1. Create a Twilio account. The trial needs no card, lasts 30 days and covers 40 sign-ins. It texts only numbers verified there (up to 5), and only in the country you signed up from, so sign up with an Indian mobile number.
+2. In the Twilio Console, under **Verify > Services**, make a service with a 6-digit code and copy its Service SID (it starts with `VA`). Under **Verify > Settings > Geo permissions**, make sure SMS to India is allowed.
+3. In Vercel, add `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` (both on the Console's home page) and `TWILIO_VERIFY_SERVICE_SID` under Settings > Environment Variables, and redeploy. Locally, put them in `backend/.env`.
+
+The sample number 9000000001 is never texted: in demo mode its code stays on screen.
+
 ## What it is not yet
 
 - The forecast and digital twin are simple rules, not a model trained on TTD's data.
-- No payments are taken. Without an SMS account, sign-in codes work in demo mode only.
+- No payments are taken. Without an SMS account, a mobile sign-in code is shown on screen, in demo mode only.
 - Instant updates need a single server process; with several, screens catch up within 10 seconds.
 - Voice input needs a browser with speech recognition (Chrome, Edge, Safari), and how well it hears Telugu and Hindi depends on the browser.
 

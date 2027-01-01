@@ -254,6 +254,8 @@ def config_json(config: Config) -> dict:
     data = {"demoMode": config.demo_mode}
     if config.google_client_id:
         data["googleClientId"] = config.google_client_id
+    if config.texting:  # sign-in codes go by SMS, and the privacy page says so
+        data["sms"] = True
     if config.demo_mode:
         data["demoStaff"] = DEMO_STAFF
         data["demoAdmin"] = DEMO_ADMIN

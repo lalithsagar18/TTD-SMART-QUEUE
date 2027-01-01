@@ -36,6 +36,7 @@ export function Login() {
   const [opening, setOpening] = useState(false);
   // a refusal from Google is said by its button, not under the mobile number
   const [viaGoogle, setViaGoogle] = useState(false);
+  const [justTexted, setJustTexted] = useState(false);
 
   if (session && !opening) return <Navigate to={HOME[session.role]} replace />;
   const waiting = busy || opening;
@@ -70,13 +71,24 @@ export function Login() {
     }
   };
 
+  /** Ask for a code. A texted one can be asked for again after half a minute. */
+  const askForCode = async () => {
+    setViaGoogle(false);
+    const reply = await requestOtp(mobile);
+    setSent(reply);
+    setOtp('');
+    if (reply.demoCode) return;
+    setJustTexted(true);
+    window.setTimeout(() => setJustTexted(false), 30_000);
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (waiting) return;
     setViaGoogle(false);
     setError('');
     if (!/^\d{10}$/.test(mobile)) return setError(t('badMobile'));
-    if (!sent) return void run(async () => setSent(await requestOtp(mobile)));
+    if (!sent) return void run(askForCode);
     if (!/^\d{6}$/.test(otp)) return setError(t('wrongOtp'));
     if (needsName && !name.trim()) return setError(t('needName'));
     void run(async () => {
@@ -196,7 +208,13 @@ export function Login() {
 
                 {sent && (
                   <div className="rise space-y-4">
-                    {sent.demoCode && <p className="rounded-xl border border-dashed border-gold/70 px-3 py-2 text-sm text-gold">{t('demoOtp', { otp: sent.demoCode })}</p>}
+                    {sent.demoCode ? (
+                      <p className="rounded-xl border border-dashed border-gold/70 px-3 py-2 text-sm text-gold">{t('demoOtp', { otp: sent.demoCode })}</p>
+                    ) : (
+                      <p role="status" className="text-sm text-muted">
+                        {t('codeTexted', { mobile })}
+                      </p>
+                    )}
                     <div>
                       <label htmlFor="otp" className="label">
                         {t('enterOtp')}
@@ -214,6 +232,16 @@ export function Login() {
                         }}
                         autoFocus
                       />
+                      {!sent.demoCode && !needsName && (
+                        <button
+                          type="button"
+                          className="mt-1 min-h-[2.75rem] text-sm font-semibold underline underline-offset-4 disabled:opacity-50"
+                          disabled={waiting || justTexted}
+                          onClick={() => void run(askForCode)}
+                        >
+                          {t('sendAgain')}
+                        </button>
+                      )}
                     </div>
                     {needsName && (
                       <div>

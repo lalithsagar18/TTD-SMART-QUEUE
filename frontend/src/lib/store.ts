@@ -73,6 +73,8 @@ export interface Meta {
   demoMode: boolean;
   /** set when the site offers "Continue with Google" */
   googleClientId?: string;
+  /** set when sign-in codes are texted */
+  sms?: boolean;
   demoStaff?: { id: string; name: string };
   demoAdmin?: { id: string; name: string };
 }
